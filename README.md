@@ -211,11 +211,6 @@ flutter build windows --release
 flutter build apk --release
 ```
 
-## Screenshots
-
-<!-- Add sanitized screenshots of the actual application here. Suggested sections: Windows dashboard, Android dashboard, billing, PDF preview, payments and reminders. -->
-
-Screenshots will be added here to showcase the Windows and Android experiences.
 
 ## Roadmap
 
@@ -226,7 +221,7 @@ Screenshots will be added here to showcase the Windows and Android experiences.
 
 ## Development
 
-Developed by **Hemal Parmar** as an independently built Flutter application for real-world garage operations, with an emphasis on practical workflows, responsive design and offline-first architecture.
+Developed by **Hemal Parmar** as an independently built Flutter application for real-world garage operations with an emphasis on practical workflows, responsive design and offline-first architecture.
 
 ---
 
