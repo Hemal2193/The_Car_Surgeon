@@ -73,6 +73,40 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     }).toList();
   }
 
+  Widget _buildPaymentPopupMenu(Payment payment) {
+    return AppPopupMenu(
+      options: [
+        AppPopupMenuOption(
+          icon: Icons.receipt_outlined,
+          label: 'View Invoice',
+          onTap: () {
+            Get.to(() => InvoicePreviewScreen(invoiceId: payment.invoiceId));
+          },
+        ),
+        AppPopupMenuOption(
+          icon: Icons.edit_outlined,
+          label: 'Edit',
+          onTap: () {
+            PaymentCollectionDialog.show(
+              context: context,
+              initialPayment: payment,
+            );
+          },
+        ),
+        AppPopupMenuOption(
+          icon: Icons.delete_outline,
+          label: 'Delete',
+          onTap: () {
+            PaymentCollectionDialog.confirmDelete(
+              context: context,
+              payment: payment,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // DESKTOP
   // ---------------------------------------------------------------------------
@@ -185,65 +219,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                                 "${payment.dateTime.year}",
                               ),
                             ),
-                            DataCell(
-                              AppPopupMenu(
-                                options: [
-                                  AppPopupMenuOption(
-                                    icon: Icons.receipt_outlined,
-                                    label: 'View Invoice',
-                                    onTap: () {
-                                      Get.to(
-                                        () => InvoicePreviewScreen(
-                                          invoiceId: payment.invoiceId,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  AppPopupMenuOption(
-                                    icon: Icons.delete_outline,
-                                    label: 'Delete',
-                                    onTap: () async {
-                                      final confirmed = await showDialog<bool>(
-                                        context: context,
-                                        builder: (ctx) => AlertDialog(
-                                          backgroundColor: Colors.white,
-                                          title: const Text('Delete Payment'),
-                                          content: const Text(
-                                            'Are you sure you want to delete this payment?',
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(ctx, false),
-                                              child: const Text(
-                                                'Cancel',
-                                                style: TextStyle(
-                                                  color: Colors.black,
-                                                ),
-                                              ),
-                                            ),
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(ctx, true),
-                                              child: const Text(
-                                                'Delete',
-                                                style: TextStyle(
-                                                  color: Colors.red,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (confirmed == true) {
-                                        await Get.find<PaymentController>()
-                                            .deletePayment(payment.paymentId);
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
+                            DataCell(_buildPaymentPopupMenu(payment)),
                           ],
                         );
                       }).toList(),
@@ -400,57 +376,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  AppPopupMenu(
-                    options: [
-                      AppPopupMenuOption(
-                        icon: Icons.receipt_outlined,
-                        label: 'View Invoice',
-                        onTap: () {
-                          Get.to(
-                            () => InvoicePreviewScreen(
-                              invoiceId: payment.invoiceId,
-                            ),
-                          );
-                        },
-                      ),
-                      AppPopupMenuOption(
-                        icon: Icons.delete_outline,
-                        label: 'Delete',
-                        onTap: () async {
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: Colors.white,
-                              title: const Text('Delete Payment'),
-                              content: const Text(
-                                'Are you sure you want to delete this payment?',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text(
-                                    'Cancel',
-                                    style: TextStyle(color: Colors.black),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text(
-                                    'Delete',
-                                    style: TextStyle(color: Colors.red),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirmed == true) {
-                            await Get.find<PaymentController>()
-                                .deletePayment(payment.paymentId);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
+                  _buildPaymentPopupMenu(payment),
                 ],
               ),
             ],

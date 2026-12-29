@@ -20,6 +20,7 @@ import '../../controllers/vehicle_controller.dart';
 
 import '../../models/customer_model.dart';
 import '../../models/invoice_model.dart';
+import '../../models/payment_model.dart';
 import '../../models/vehicle_model.dart';
 
 import '../../services/invoice_pdf_service.dart';
@@ -194,7 +195,8 @@ Widget _buildDesktopInvoicePreview(BuildContext context, String invoiceId) {
                                             "Unknown",
                                       ),
                                       const SizedBox(height: 25),
-                                      if (isInvoice) _paymentHistory(invoice),
+                                      if (isInvoice)
+                                        _paymentHistory(context, invoice),
                                       Container(
                                         padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(
@@ -575,7 +577,7 @@ Widget _buildMobileInvoicePreview(
                               await InvoicePdfService.downloadInvoicePdfMobile(
                                 invoice,
                               );
-                          if (path != null) {
+                          if (path != null && context.mounted) {
                             MySnackbar.show(
                               title: "Downloaded",
                               message:
@@ -585,12 +587,14 @@ Widget _buildMobileInvoicePreview(
                             );
                           }
                         } catch (e) {
-                          MySnackbar.show(
-                            title: "Error",
-                            message: "Failed to download PDF: $e",
-                            type: SnackbarType.error,
-                            context: context,
-                          );
+                          if (context.mounted) {
+                            MySnackbar.show(
+                              title: "Error",
+                              message: "Failed to download PDF: $e",
+                              type: SnackbarType.error,
+                              context: context,
+                            );
+                          }
                         }
                       },
                     ),
@@ -606,12 +610,14 @@ Widget _buildMobileInvoicePreview(
                             isMobile: true,
                           );
                         } catch (e) {
-                          MySnackbar.show(
-                            title: "Error",
-                            message: "Failed to share PDF: $e",
-                            type: SnackbarType.error,
-                            context: context,
-                          );
+                          if (context.mounted) {
+                            MySnackbar.show(
+                              title: "Error",
+                              message: "Failed to share PDF: $e",
+                              type: SnackbarType.error,
+                              context: context,
+                            );
+                          }
                         }
                       },
                     ),
@@ -669,7 +675,7 @@ Widget _buildMobileInvoicePreview(
 
                     const SizedBox(height: 15),
 
-                    if (isInvoice) _paymentHistoryCard(invoice),
+                    if (isInvoice) _paymentHistoryCard(context, invoice),
 
                     const SizedBox(height: 15),
                     _financialSummaryCard(
@@ -874,10 +880,42 @@ String _formatPaymentDate(DateTime date) {
       "${(date.year % 100).toString().padLeft(2, '0')}";
 }
 
+Widget _buildInvoicePaymentMenu(
+  BuildContext context,
+  Invoice invoice,
+  Payment payment,
+) {
+  return AppPopupMenu(
+    options: [
+      AppPopupMenuOption(
+        icon: Icons.edit_outlined,
+        label: 'Edit',
+        onTap: () {
+          PaymentCollectionDialog.show(
+            context: context,
+            initialInvoice: invoice,
+            initialPayment: payment,
+          );
+        },
+      ),
+      AppPopupMenuOption(
+        icon: Icons.delete_outline,
+        label: 'Delete',
+        onTap: () {
+          PaymentCollectionDialog.confirmDelete(
+            context: context,
+            payment: payment,
+          );
+        },
+      ),
+    ],
+  );
+}
+
 // =====================================================
 // PAYMENT HISTORY – DESKTOP
 // =====================================================
-Widget _paymentHistory(Invoice invoice) {
+Widget _paymentHistory(BuildContext context, Invoice invoice) {
   final payments = Get.find<PaymentController>().getPaymentsByInvoiceId(
     invoice.invoiceId,
   );
@@ -900,7 +938,7 @@ Widget _paymentHistory(Invoice invoice) {
           return Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
             decoration: BoxDecoration(
               border: Border.all(color: Colors.grey.shade300),
               borderRadius: BorderRadius.circular(6),
@@ -916,40 +954,38 @@ Widget _paymentHistory(Invoice invoice) {
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: 80,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        "₹${p.amount.toStringAsFixed(2)}",
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      "₹${p.amount.toStringAsFixed(2)}",
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: Text(
+                        p.mode,
                         style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
+                          fontSize: 9,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(
-                          p.mode,
-                          style: const TextStyle(
-                            fontSize: 9,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+                _buildInvoicePaymentMenu(context, invoice, p),
               ],
             ),
           );
@@ -1194,7 +1230,7 @@ Widget _reminderListCardMobile(
 // =====================================================
 // PAYMENT HISTORY – MOBILE
 // =====================================================
-Widget _paymentHistoryCard(Invoice invoice) {
+Widget _paymentHistoryCard(BuildContext context, Invoice invoice) {
   final payments = Get.find<PaymentController>().getPaymentsByInvoiceId(
     invoice.invoiceId,
   );
@@ -1215,7 +1251,7 @@ Widget _paymentHistoryCard(Invoice invoice) {
         return Container(
           width: double.infinity,
           margin: const EdgeInsets.only(bottom: 6),
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
           decoration: BoxDecoration(
             border: Border.all(color: Colors.grey.shade300),
             borderRadius: BorderRadius.circular(8),
@@ -1231,40 +1267,38 @@ Widget _paymentHistoryCard(Invoice invoice) {
                   ),
                 ),
               ),
-              SizedBox(
-                width: 80,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      "₹${p.amount.toStringAsFixed(2)}",
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    "₹${p.amount.toStringAsFixed(2)}",
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Text(
+                      p.mode,
                       style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                        fontSize: 9,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        p.mode,
-                        style: const TextStyle(
-                          fontSize: 9,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+              _buildInvoicePaymentMenu(context, invoice, p),
             ],
           ),
         );

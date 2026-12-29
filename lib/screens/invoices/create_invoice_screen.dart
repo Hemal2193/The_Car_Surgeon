@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/controllers/invoice_controller.dart';
 import 'package:tcs/controllers/reminder_controller.dart';
 import 'package:tcs/database/id_generator.dart';
@@ -9,6 +10,7 @@ import 'package:tcs/models/reminder_model.dart';
 import 'package:tcs/screens/customers/add_customer_dialog.dart';
 import 'package:tcs/screens/vehicles/add_vehicle_dialog.dart';
 import 'package:tcs/utils/responsive.dart';
+import 'package:tcs/widgets/app_bottom_sheet.dart';
 import 'package:tcs/widgets/app_selector.dart';
 import 'package:tcs/widgets/app_text_field.dart';
 import 'package:tcs/widgets/app_titlebar.dart';
@@ -101,6 +103,14 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   double get remainingAmount => grandTotal - advanceAmount - discount;
 
   bool get isEditing => widget.invoice != null;
+
+  bool get _isGstEnabled {
+    if (isEditing) return widget.invoice!.effectiveIsGstRegistered;
+    if (Get.isRegistered<BusinessProfileController>()) {
+      return Get.find<BusinessProfileController>().isGstRegistered;
+    }
+    return true;
+  }
 
   String get _documentLabel {
     if (widget.invoice != null) {
@@ -288,12 +298,14 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           try {
             await reminderCtrl.updateReminder(existing);
           } catch (e, st) {
-            MySnackbar.show(
-              title: 'Reminder Save Error',
-              message: 'Failed to update reminder: $e',
-              type: SnackbarType.error,
-              context: context,
-            );
+            if (mounted) {
+              MySnackbar.show(
+                title: 'Reminder Save Error',
+                message: 'Failed to update reminder: $e',
+                type: SnackbarType.error,
+                context: context,
+              );
+            }
             print('updateReminder error: $e');
             print(st);
           }
@@ -316,12 +328,14 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           await reminderCtrl.addReminder(reminder);
           print("Reminder added");
         } catch (e, st) {
-          MySnackbar.show(
-            title: 'Reminder Save Error',
-            message: 'Failed to create reminder: $e',
-            type: SnackbarType.error,
-            context: context,
-          );
+          if (mounted) {
+            MySnackbar.show(
+              title: 'Reminder Save Error',
+              message: 'Failed to create reminder: $e',
+              type: SnackbarType.error,
+              context: context,
+            );
+          }
           print('addReminder error: $e');
           print(st);
         }
@@ -403,6 +417,17 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             ? IdGenerator.generateQuotationId()
             : IdGenerator.generateInvoiceId());
 
+    final Map<String, dynamic>? businessSnapshot;
+    if (isEditing) {
+      businessSnapshot = widget.invoice!.businessSnapshot;
+    } else if (Get.isRegistered<BusinessProfileController>()) {
+      businessSnapshot = Get.find<BusinessProfileController>()
+          .activeProfile
+          ?.toSnapshot();
+    } else {
+      businessSnapshot = null;
+    }
+
     final invoice = Invoice(
       invoiceId: invoiceId,
       customerId: selectedCustomer!.customerId,
@@ -414,6 +439,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       discount: discount,
       advanceAmount: advanceAmount,
       paymentMethod: _selectedPaymentMethod,
+      businessSnapshot: businessSnapshot,
     );
 
     if (isEditing) {
@@ -423,12 +449,14 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       } catch (e, st) {
         debugPrint("updateInvoice error: $e");
         debugPrint("$st");
-        MySnackbar.show(
-          title: "Invoice Save Error",
-          message: "Failed to update invoice: $e",
-          type: SnackbarType.error,
-          context: context,
-        );
+        if (mounted) {
+          MySnackbar.show(
+            title: "Invoice Save Error",
+            message: "Failed to update invoice: $e",
+            type: SnackbarType.error,
+            context: context,
+          );
+        }
         return;
       }
       // Delete reminders that were removed (with error isolation)
@@ -450,19 +478,20 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       } catch (e, st) {
         debugPrint("createRemindersIfNeeded error: $e");
         debugPrint("$st");
-        MySnackbar.show(
-          title: "Reminder Save Error",
-          message: "Failed to save reminders: $e",
-          type: SnackbarType.error,
-          context: context,
-        );
+        if (mounted) {
+          MySnackbar.show(
+            title: "Reminder Save Error",
+            message: "Failed to save reminders: $e",
+            type: SnackbarType.error,
+            context: context,
+          );
+        }
       }
       Get.back();
       MySnackbar.show(
         title: "$_documentLabel Updated",
         message: "$_documentLabel ${invoice.invoiceId} updated successfully",
         type: SnackbarType.success,
-        context: context,
       );
       return;
     } else {
@@ -474,10 +503,17 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       );
     }
 
+    if (!mounted) return;
+
     setState(() {
       rows.clear();
       selectedCustomer = null;
       selectedVehicle = null;
+      _invoiceDate = DateTime.now();
+      _invoiceDueDate = DateTime.now();
+      _selectedPaymentMethod = 'Cash';
+      _searchController.clear();
+      _searchQuery = '';
       _advanceController.clear();
       _discountController.clear();
       for (final r in _reminders) {
@@ -485,6 +521,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       }
       _reminders.clear();
       _customerSelectorVersion++;
+      _vehicleSelectorVersion++;
     });
 
     MySnackbar.show(
@@ -583,25 +620,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             SizedBox(width: 10),
             InkWell(
               onTap: () async {
-                final result = await showModalBottomSheet<Customer>(
+                final result = await AppBottomSheet.show<Customer>(
                   context: context,
-                  isScrollControlled: true,
-                  isDismissible: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) {
-                    return DraggableScrollableSheet(
-                      expand: false,
-                      initialChildSize: 0.80,
-                      minChildSize: 0.80,
-                      maxChildSize: 0.92,
-                      shouldCloseOnMinExtent: true,
-                      builder: (context, scrollController) {
-                        return AddCustomerDialog(
-                          scrollController: scrollController,
-                        );
-                      },
-                    );
-                  },
+                  builder: (_) => const AddCustomerDialog(),
                 );
                 Get.find<CustomerController>().update();
                 setState(() {
@@ -653,7 +674,6 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   }
 
   Widget _mobileVehicleSelector() {
-    final FocusNode vehicleFocusNode = FocusNode();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -666,25 +686,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             ),
             InkWell(
               onTap: () async {
-                final result = await showModalBottomSheet<Vehicle>(
+                final result = await AppBottomSheet.show<Vehicle>(
                   context: context,
-                  isScrollControlled: true,
-                  isDismissible: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) {
-                    return DraggableScrollableSheet(
-                      expand: false,
-                      initialChildSize: 0.80,
-                      minChildSize: 0.80,
-                      maxChildSize: 0.92,
-                      shouldCloseOnMinExtent: true,
-                      builder: (context, scrollController) {
-                        return AddVehicleDialog(
-                          scrollController: scrollController,
-                        );
-                      },
-                    );
-                  },
+                  builder: (_) => const AddVehicleDialog(),
                 );
                 Get.find<VehicleController>().update();
                 setState(() {
@@ -718,22 +722,19 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         if (selectedCustomer == null)
           const Text("Select customer first")
         else
-          GestureDetector(
-            child: AppSelector<Vehicle>(
-              focusNode: vehicleFocusNode,
-              key: ValueKey('mobile_vehicle_$_vehicleSelectorVersion'),
-              items: Get.find<VehicleController>().vehicles
-                  .where((v) => v.customerId == selectedCustomer!.customerId)
-                  .toList(),
-              initialItem: selectedVehicle,
-              hintText: "Select Vehicle",
-              displayText: (v) => v.registrationNumber,
-              searchText: (v) => v.registrationNumber,
-              itemBuilder: (v) => Text(v.registrationNumber),
-              onSelected: (v) {
-                setState(() => selectedVehicle = v);
-              },
-            ),
+          AppSelector<Vehicle>(
+            key: ValueKey('mobile_vehicle_$_vehicleSelectorVersion'),
+            items: Get.find<VehicleController>().vehicles
+                .where((v) => v.customerId == selectedCustomer!.customerId)
+                .toList(),
+            initialItem: selectedVehicle,
+            hintText: "Select Vehicle",
+            displayText: (v) => v.registrationNumber,
+            searchText: (v) => v.registrationNumber,
+            itemBuilder: (v) => Text(v.registrationNumber),
+            onSelected: (v) {
+              setState(() => selectedVehicle = v);
+            },
           ),
       ],
     );
@@ -989,9 +990,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         color: Colors.grey.shade900,
                       ),
                     ),
-                    Text(
-                      "Tax: ${r.taxAmount.toStringAsFixed(2)} (${r.taxPercent}%)",
-                    ),
+                    if (_isGstEnabled)
+                      Text(
+                        "Tax: ${r.taxAmount.toStringAsFixed(2)} (${r.taxPercent}%)",
+                      ),
                     Text("Total: ${r.totalAmount.toStringAsFixed(2)}"),
                   ],
                 ),
@@ -1030,7 +1032,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _amountLine("Subtotal", subtotalBeforeDiscount),
-          _amountLine("Tax", totalTax),
+          if (_isGstEnabled) _amountLine("Tax", totalTax),
           _amountLine("Grand Total", grandTotal),
           _amountLine("Discount", -discount),
           _amountLine("Advance ($_selectedPaymentMethod)", -advanceAmount),
@@ -1409,6 +1411,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   Get.find<VehicleController>().update();
                   setState(() {
                     selectedVehicle = result;
+                    _vehicleSelectorVersion++;
                   });
                 }
               },
@@ -1434,7 +1437,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         const SizedBox(height: 8),
         if (selectedCustomer != null)
           AppSelector<Vehicle>(
-            key: ValueKey(selectedCustomer!.customerId),
+            key: ValueKey(
+              '${selectedCustomer!.customerId}_$_vehicleSelectorVersion',
+            ),
             items: Get.find<VehicleController>().vehicles
                 .where((v) => v.customerId == selectedCustomer!.customerId)
                 .toList(),
@@ -1644,7 +1649,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       };
     }
 
-    final result = await AddItemPopup.show(context, initialData: initialData);
+    final result = await AddItemPopup.show(
+      context,
+      initialData: initialData,
+      applyTax: _isGstEnabled,
+    );
 
     if (result == null) return;
 
@@ -1917,15 +1926,15 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           child: SingleChildScrollView(
             child: DataTable(
               showCheckboxColumn: false,
-              columns: const [
-                DataColumn(label: Text("Sr")),
-                DataColumn(label: Text("Item")),
-                DataColumn(label: Text("HSN")),
-                DataColumn(label: Text("Qty")),
-                DataColumn(label: Text("Rate")),
-                DataColumn(label: Text("Tax")),
-                DataColumn(label: Text("Total")),
-                DataColumn(label: Text("Action")),
+              columns: [
+                const DataColumn(label: Text("Sr")),
+                const DataColumn(label: Text("Item")),
+                const DataColumn(label: Text("HSN")),
+                const DataColumn(label: Text("Qty")),
+                const DataColumn(label: Text("Rate")),
+                if (_isGstEnabled) const DataColumn(label: Text("Tax")),
+                const DataColumn(label: Text("Total")),
+                const DataColumn(label: Text("Action")),
               ],
               rows: List.generate(_filteredRows.length, (i) {
                 final r = _filteredRows[i];
@@ -1937,11 +1946,12 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     DataCell(Text(r.item.hsnSac ?? "-")),
                     DataCell(Text("${r.qty}")),
                     DataCell(Text("${r.rate}")),
-                    DataCell(
-                      Text(
-                        "${r.taxAmount.toStringAsFixed(2)} (${r.taxPercent}%)",
+                    if (_isGstEnabled)
+                      DataCell(
+                        Text(
+                          "${r.taxAmount.toStringAsFixed(2)} (${r.taxPercent}%)",
+                        ),
                       ),
-                    ),
                     DataCell(Text(r.totalAmount.toStringAsFixed(2))),
                     DataCell(
                       IconButton(
@@ -1975,7 +1985,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _amountLine("Subtotal", subtotalBeforeDiscount),
-          _amountLine("Tax", totalTax),
+          if (_isGstEnabled) _amountLine("Tax", totalTax),
           _amountLine("Grand Total", grandTotal),
           _amountLine("Discount", -discount),
           _amountLine("Advance ($_selectedPaymentMethod)", -advanceAmount),

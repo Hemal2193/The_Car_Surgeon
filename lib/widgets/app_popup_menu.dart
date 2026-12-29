@@ -60,10 +60,13 @@ class AppPopupMenu extends StatelessWidget {
 
                   const SizedBox(width: 10),
 
-                  Text(
-                    option.label,
-                    style: const TextStyle(
-                      color: Colors.black,
+                  Flexible(
+                    child: Text(
+                      option.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.black,
+                      ),
                     ),
                   ),
                 ],

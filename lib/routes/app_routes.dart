@@ -1,6 +1,8 @@
 import 'package:get/get.dart';
+import 'package:tcs/screens/business/business_setup_screen.dart';
 import 'package:tcs/screens/homepage.dart';
 import 'package:tcs/screens/login/login_screen.dart';
+import 'package:tcs/screens/settings/settings_screen.dart';
 import 'package:tcs/screens/splash/splash_screen.dart';
 
 /// Centralized route configuration.
@@ -19,7 +21,9 @@ class AppRoutes {
   // Route names
   static const String splash = '/splash';
   static const String login = '/login';
+  static const String businessSetup = '/business-setup';
   static const String home = '/home';
+  static const String settings = '/settings';
   static const String invoiceCreate = '/invoice/create';
   static const String invoicePreview = '/invoice/preview';
   static const String customerDetail = '/customer/detail';
@@ -54,8 +58,24 @@ class AppRoutes {
       maintainState: false,
     ),
     GetPage(
+      name: businessSetup,
+      page: () => const BusinessSetupScreen(),
+      transition: Transition.fadeIn,
+      transitionDuration: const Duration(milliseconds: 50),
+      opaque: true,
+      maintainState: false,
+    ),
+    GetPage(
       name: home,
       page: () => const HomePage(),
+      transition: Transition.fadeIn,
+      transitionDuration: const Duration(milliseconds: 50),
+      opaque: true,
+      maintainState: false,
+    ),
+    GetPage(
+      name: settings,
+      page: () => const SettingsScreen(),
       transition: Transition.fadeIn,
       transitionDuration: const Duration(milliseconds: 50),
       opaque: true,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tcs/controllers/app_navigation_controller.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/controllers/invoice_controller.dart';
 import 'package:tcs/screens/customers/add_customer_dialog.dart';
 import 'package:tcs/screens/customers/customers_screen.dart';
@@ -11,10 +12,12 @@ import 'package:tcs/screens/payments/payments_screen.dart';
 import 'package:tcs/screens/items/add_item_dialog.dart';
 import 'package:tcs/screens/items/items_screen.dart';
 import 'package:tcs/screens/reminders/desktop_reminders_screen.dart';
+import 'package:tcs/screens/settings/settings_screen.dart';
 import 'package:tcs/screens/vehicles/add_vehicle_dialog.dart';
 import 'package:tcs/screens/vehicles/vehicles_screen.dart';
 import 'package:tcs/utils/app_pages.dart';
 import 'package:tcs/utils/responsive.dart';
+import 'package:tcs/widgets/app_bottom_sheet.dart';
 import 'package:tcs/widgets/app_sidebar.dart';
 import 'package:tcs/widgets/app_titlebar.dart';
 
@@ -40,11 +43,16 @@ class HomePage extends StatelessWidget {
         return const ItemsScreen();
       case AppPage.reminders:
         return const DesktopRemindersScreen();
+      case AppPage.settings:
+        return const SettingsScreen();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (Get.isRegistered<BusinessProfileController>()) {
+      Get.find<BusinessProfileController>().syncWindowTitle();
+    }
     return GetBuilder<AppNavigationController>(
       builder: (navCtrl) {
         final currentPage = navCtrl.currentPage.value;
@@ -180,24 +188,9 @@ class HomePage extends StatelessWidget {
         foregroundColor: Colors.white,
         heroTag: null,
         onPressed: () {
-          showModalBottomSheet(
+          AppBottomSheet.show(
             context: context,
-            isScrollControlled: true,
-            isDismissible: true,
-            enableDrag: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) {
-              return DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.80,
-                minChildSize: 0.80,
-                maxChildSize: 0.92,
-                shouldCloseOnMinExtent: true,
-                builder: (context, scrollController) {
-                  return AddCustomerDialog(scrollController: scrollController);
-                },
-              );
-            },
+            builder: (_) => const AddCustomerDialog(),
           );
         },
       ),
@@ -214,23 +207,9 @@ class HomePage extends StatelessWidget {
         foregroundColor: Colors.white,
         heroTag: null,
         onPressed: () {
-          showModalBottomSheet(
+          AppBottomSheet.show(
             context: context,
-            isScrollControlled: true,
-            isDismissible: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) {
-              return DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.80,
-                minChildSize: 0.80,
-                maxChildSize: 0.92,
-                shouldCloseOnMinExtent: true,
-                builder: (context, scrollController) {
-                  return AddVehicleDialog(scrollController: scrollController);
-                },
-              );
-            },
+            builder: (_) => const AddVehicleDialog(),
           );
         },
       ),
@@ -238,21 +217,23 @@ class HomePage extends StatelessWidget {
   }
 
   Widget _invoiceFab() {
-    final isQuotation =
-        Get.find<InvoiceController>().isQuotationTabSelected.value;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 80),
-      child: FloatingActionButton.extended(
-        label: Text(isQuotation ? 'New Quotation' : 'New Invoice'),
-        icon: const Icon(Icons.add, size: 20),
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        heroTag: null,
-        onPressed: () {
-          Get.to(() => CreateInvoiceScreen(isQuotation: isQuotation));
-        },
-      ),
-    );
+    return Obx(() {
+      final isQuotation =
+          Get.find<InvoiceController>().isQuotationTabSelected.value;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 80),
+        child: FloatingActionButton.extended(
+          label: Text(isQuotation ? 'New Quotation' : 'New Invoice'),
+          icon: const Icon(Icons.add, size: 20),
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          heroTag: null,
+          onPressed: () {
+            Get.to(() => CreateInvoiceScreen(isQuotation: isQuotation));
+          },
+        ),
+      );
+    });
   }
 
   Widget _itemFab(BuildContext context) {
@@ -265,12 +246,9 @@ class HomePage extends StatelessWidget {
         foregroundColor: Colors.white,
         heroTag: null,
         onPressed: () {
-          showModalBottomSheet(
+          AppBottomSheet.show(
             context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) =>
-                FractionallySizedBox(heightFactor: 0.9, child: AddItemDialog()),
+            builder: (_) => const AddItemDialog(),
           );
         },
       ),

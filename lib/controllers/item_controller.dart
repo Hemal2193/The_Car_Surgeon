@@ -6,6 +6,7 @@ import 'package:tcs/controllers/payment_controller.dart';
 import '../database/hive_boxes.dart';
 import '../models/item_model.dart';
 import '../models/invoice_model.dart';
+import '../models/invoice_payment_status.dart';
 import '../models/sync_status.dart';
 import '../services/invoice_pdf_cache.dart';
 import '../services/supabase_sync_service.dart';
@@ -147,6 +148,13 @@ class ItemController extends GetxController {
               )
             : 0.0;
         invoice.recalculateFinancials(collectedAmount: collectedAmount);
+        if (invoice.advanceAmount + collectedAmount <= 0) {
+          invoice.paymentStatus = InvoicePaymentStatus.unpaid;
+        } else if (invoice.balanceAmount <= 0) {
+          invoice.paymentStatus = InvoicePaymentStatus.paid;
+        } else {
+          invoice.paymentStatus = InvoicePaymentStatus.partiallyPaid;
+        }
 
         invoice.updatedAt = DateTime.now();
         invoice.syncStatus = SyncStatus.pending;

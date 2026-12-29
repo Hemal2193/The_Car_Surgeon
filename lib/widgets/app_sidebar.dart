@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/routes/app_routes.dart';
 import 'package:tcs/services/auth_service.dart';
 import 'package:tcs/utils/app_pages.dart';
@@ -21,82 +25,125 @@ class AppSidebar extends StatelessWidget {
       color: Colors.black,
       child: Column(
         children: [
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15),
-            child: Column(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    'assets/logo.jpeg',
-                    width: 120,
-                    height: 120,
-                    fit: BoxFit.cover,
-                  ),
-                ),
+            child: GetBuilder<BusinessProfileController>(
+              builder: (businessCtrl) {
+                final profile = businessCtrl.activeProfile;
+                final logoPath = profile?.localLogoPath;
+                final hasLogo =
+                    logoPath != null &&
+                    logoPath.isNotEmpty &&
+                    File(logoPath).existsSync();
+                final displayName =
+                    (profile != null && profile.garageName.trim().isNotEmpty)
+                    ? profile.garageName.trim().toUpperCase()
+                    : 'GARAGE ERP';
 
-                const SizedBox(height: 5),
+                return Column(
+                  children: [
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        color: Colors.white12,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: hasLogo
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(11),
+                              child: Image.file(
+                                File(logoPath),
+                                width: 96,
+                                height: 96,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          : Center(
+                              child: Text(
+                                profile?.initials ?? 'G',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                    ),
 
-                Text(
-                  'THE CAR SURGEON',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                    const SizedBox(height: 10),
+
+                    Text(
+                      displayName,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
 
-          const SizedBox(height: 30),
+          const SizedBox(height: 20),
 
-          _buildMenuItem(
-            title: 'Dashboard',
-            icon: Icons.dashboard_outlined,
-            page: AppPage.dashboard,
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  _buildMenuItem(
+                    title: 'Dashboard',
+                    icon: Icons.dashboard_outlined,
+                    page: AppPage.dashboard,
+                  ),
+                  _buildMenuItem(
+                    title: 'Customers',
+                    icon: Icons.people_outline,
+                    page: AppPage.customers,
+                  ),
+                  _buildMenuItem(
+                    title: 'Vehicles',
+                    icon: Icons.directions_car_outlined,
+                    page: AppPage.vehicles,
+                  ),
+                  _buildMenuItem(
+                    title: 'Billing',
+                    icon: Icons.receipt_long_outlined,
+                    page: AppPage.invoices,
+                  ),
+                  _buildMenuItem(
+                    title: 'Payments',
+                    icon: Icons.payments_outlined,
+                    page: AppPage.payments,
+                  ),
+                  _buildMenuItem(
+                    title: 'Items',
+                    icon: Icons.inventory_2_outlined,
+                    page: AppPage.items,
+                  ),
+                  _buildMenuItem(
+                    title: 'Reminders',
+                    icon: Icons.notifications_outlined,
+                    page: AppPage.reminders,
+                  ),
+                  _buildMenuItem(
+                    title: 'Settings',
+                    icon: Icons.settings_outlined,
+                    page: AppPage.settings,
+                  ),
+                ],
+              ),
+            ),
           ),
-
-          _buildMenuItem(
-            title: 'Customers',
-            icon: Icons.people_outline,
-            page: AppPage.customers,
-          ),
-
-          _buildMenuItem(
-            title: 'Vehicles',
-            icon: Icons.directions_car_outlined,
-            page: AppPage.vehicles,
-          ),
-
-          _buildMenuItem(
-            title: 'Billing',
-            icon: Icons.receipt_long_outlined,
-            page: AppPage.invoices,
-          ),
-
-          _buildMenuItem(
-            title: 'Payments',
-            icon: Icons.payments_outlined,
-            page: AppPage.payments,
-          ),
-
-          _buildMenuItem(
-            title: 'Items',
-            icon: Icons.inventory_2_outlined,
-            page: AppPage.items,
-          ),
-
-          _buildMenuItem(
-            title: 'Reminders',
-            icon: Icons.notifications_outlined,
-            page: AppPage.reminders,
-          ),
-
-          const Spacer(),
 
           const Divider(color: Colors.white24, height: 1, thickness: 1),
 

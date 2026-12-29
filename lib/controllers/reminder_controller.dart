@@ -185,6 +185,12 @@ class ReminderController extends GetxController {
   // CRUD
   // ==========================================================
 
+  void _triggerSync() {
+    if (Get.isRegistered<SupabaseSyncService>()) {
+      Get.find<SupabaseSyncService>().syncReminders();
+    }
+  }
+
   Future<void> addReminder(Reminder reminder) async {
     reminder.updatedAt = DateTime.now();
     reminder.syncStatus = SyncStatus.pending;
@@ -193,7 +199,7 @@ class ReminderController extends GetxController {
     await reminderBox.put(reminder.reminderId, reminder);
 
     update();
-    Get.find<SupabaseSyncService>().syncReminders();
+    _triggerSync();
   }
 
   Future<void> updateReminder(Reminder reminder) async {
@@ -203,7 +209,7 @@ class ReminderController extends GetxController {
     await reminderBox.put(reminder.reminderId, reminder);
 
     update();
-    Get.find<SupabaseSyncService>().syncReminders();
+    _triggerSync();
   }
 
   Future<void> deleteReminder(String reminderId) async {
@@ -218,7 +224,7 @@ class ReminderController extends GetxController {
     await reminderBox.put(reminder.reminderId, reminder);
 
     update();
-    Get.find<SupabaseSyncService>().syncReminders();
+    _triggerSync();
   }
 
   Future<void> toggleCompleted(String reminderId) async {
@@ -233,7 +239,7 @@ class ReminderController extends GetxController {
     await reminderBox.put(reminder.reminderId, reminder);
 
     update();
-    Get.find<SupabaseSyncService>().syncReminders();
+    _triggerSync();
   }
 
   // ==========================================================
@@ -410,7 +416,7 @@ class ReminderController extends GetxController {
 
     if (list.isNotEmpty) {
       update();
-      Get.find<SupabaseSyncService>().syncReminders();
+      _triggerSync();
     }
   }
 }

@@ -10,6 +10,7 @@ import 'package:tcs/widgets/erp_mobile_tile.dart';
 import '../../controllers/item_controller.dart';
 import '../../models/item_model.dart';
 import '../../widgets/adder_button.dart';
+import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/app_popup_menu.dart';
 import 'add_item_dialog.dart';
 
@@ -295,26 +296,9 @@ class _ItemsScreenState extends State<ItemsScreen> {
             icon: Icons.edit_outlined,
             label: 'Edit',
             onTap: () {
-              showModalBottomSheet(
+              AppBottomSheet.show(
                 context: context,
-                isScrollControlled: true,
-                isDismissible: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) {
-                  return DraggableScrollableSheet(
-                    expand: false,
-                    initialChildSize: 0.80,
-                    minChildSize: 0.80,
-                    maxChildSize: 0.92,
-                    shouldCloseOnMinExtent: true,
-                    builder: (context, scrollController) {
-                      return AddItemDialog(
-                        item: item,
-                        scrollController: scrollController,
-                      );
-                    },
-                  );
-                },
+                builder: (_) => AddItemDialog(item: item),
               );
             },
           ),

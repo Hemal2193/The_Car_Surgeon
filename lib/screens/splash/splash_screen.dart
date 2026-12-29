@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/routes/app_routes.dart';
 import 'package:tcs/services/app_initializer.dart';
 import 'package:tcs/services/auth_service.dart';
@@ -136,14 +138,16 @@ class _SplashScreenState extends State<SplashScreen>
       return;
     }
 
-    final approved = await AuthService.getUserApprovalStatus(
-      AuthService.currentUser!.id,
-    );
+    final user = AuthService.currentUser!;
+    final approved = await AuthService.getUserApprovalStatus(user.id);
 
     if (!mounted) return;
 
     if (approved) {
-      AppRoutes.offAll(AppRoutes.home);
+      final hasProfile = await Get.find<BusinessProfileController>()
+          .ensureProfileLoadedForUser(user.id);
+      if (!mounted) return;
+      AppRoutes.offAll(hasProfile ? AppRoutes.home : AppRoutes.businessSetup);
     } else {
       AppRoutes.offAll(AppRoutes.login);
     }

@@ -10,6 +10,7 @@ import 'package:tcs/models/customer_model.dart';
 import 'package:tcs/models/vehicle_model.dart';
 import 'package:tcs/services/customer_cache.dart';
 import 'package:tcs/utils/responsive.dart';
+import 'package:tcs/widgets/app_bottom_sheet.dart';
 import 'package:tcs/widgets/app_fuel_field.dart';
 
 import 'package:tcs/widgets/app_text_field.dart';
@@ -299,119 +300,85 @@ class _AddVehicleDialogState extends State<AddVehicleDialog> {
   }
 
   Widget _buildMobileAddVehicle(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        height: MediaQuery.of(context).size.height * 0.92,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 14),
+    return AppBottomSheetContainer(
+      scrollController: widget.scrollController,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(),
+          const SizedBox(height: 20),
 
-            _handleBar(),
-
-            Expanded(
-              child: SingleChildScrollView(
-                controller: widget.scrollController,
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _title(),
-                    const SizedBox(height: 20),
-
-                    _label("Customer *"),
-                    AppSelector<Customer>(
-                      showAbove: true,
-                      items: Get.find<CustomerController>().customers,
-                      initialItem: selectedCustomer,
-                      hintText: "Select Customer",
-                      displayText: (c) => "${c.name} (${c.customerId})",
-                      searchText: (c) => "${c.name} ${c.customerId}",
-                      itemBuilder: (c) => Text(c.name),
-                      onSelected: (customer) {
-                        setState(() {
-                          selectedCustomer = customer;
-                          _customerError = null;
-                        });
-                      },
-                    ),
-                    if (_customerError != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        _customerError!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12),
-                      ),
-                    ],
-
-                    const SizedBox(height: 14),
-
-                    _field("Registration Number *", registrationController),
-                    if (_registrationError != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        _registrationError!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-
-                    _label("Fuel Type"),
-                    AppFuelField(
-                      initialValue: fuelType,
-                      onSelected: (value) {
-                        fuelType = value;
-                      },
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    _field("Make *", makeController),
-                    const SizedBox(height: 14),
-
-                    _field("Model *", modelController),
-                    const SizedBox(height: 14),
-
-                    _field("Vehicle Color", colorController),
-                    const SizedBox(height: 14),
-
-                    _field("Engine Number", engineController),
-                    const SizedBox(height: 14),
-
-                    _field("Chassis Number", chassisController),
-                    const SizedBox(height: 14),
-
-                    _field(
-                      "Odometer (Km)",
-                      odometerController,
-                      keyboard: TextInputType.number,
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    _buttons(),
-                  ],
-                ),
-              ),
+          _label("Customer *"),
+          AppSelector<Customer>(
+            showAbove: true,
+            items: Get.find<CustomerController>().customers,
+            initialItem: selectedCustomer,
+            hintText: "Select Customer",
+            displayText: (c) => "${c.name} (${c.customerId})",
+            searchText: (c) => "${c.name} ${c.customerId}",
+            itemBuilder: (c) => Text(c.name),
+            onSelected: (customer) {
+              setState(() {
+                selectedCustomer = customer;
+                _customerError = null;
+              });
+            },
+          ),
+          if (_customerError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              _customerError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
             ),
           ],
-        ),
-      ),
-    );
-  }
 
-  Widget _handleBar() {
-    return Center(
-      child: Container(
-        width: 50,
-        height: 5,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade300,
-          borderRadius: BorderRadius.circular(10),
-        ),
+          const SizedBox(height: 14),
+
+          _field("Registration Number *", registrationController),
+          if (_registrationError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              _registrationError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 14),
+
+          _label("Fuel Type"),
+          AppFuelField(
+            initialValue: fuelType,
+            onSelected: (value) {
+              fuelType = value;
+            },
+          ),
+
+          const SizedBox(height: 14),
+
+          _field("Make *", makeController),
+          const SizedBox(height: 14),
+
+          _field("Model *", modelController),
+          const SizedBox(height: 14),
+
+          _field("Vehicle Color", colorController),
+          const SizedBox(height: 14),
+
+          _field("Engine Number", engineController),
+          const SizedBox(height: 14),
+
+          _field("Chassis Number", chassisController),
+          const SizedBox(height: 14),
+
+          _field(
+            "Odometer (Km)",
+            odometerController,
+            keyboard: TextInputType.number,
+          ),
+
+          const SizedBox(height: 24),
+
+          _buttons(),
+        ],
       ),
     );
   }

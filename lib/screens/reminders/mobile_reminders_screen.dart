@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tcs/controllers/customer_controller.dart';
-import 'package:tcs/controllers/invoice_controller.dart';
 import 'package:tcs/controllers/reminder_controller.dart';
 import 'package:tcs/controllers/vehicle_controller.dart';
 import 'package:tcs/models/reminder_model.dart';
-import 'package:tcs/screens/invoices/invoice_preview_screen.dart';
+import 'package:tcs/screens/reminders/reminder_details_dialog.dart';
+import 'package:tcs/screens/reminders/reminder_form_dialog.dart';
 import 'package:tcs/services/whatsapp_share.dart';
 import 'package:tcs/widgets/app_popup_menu.dart';
 import 'package:tcs/widgets/erp_mobile_tile.dart';
@@ -90,6 +90,14 @@ class _MobileRemindersScreenState extends State<MobileRemindersScreen> {
           style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
         ),
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        label: const Text('New Reminder'),
+        icon: const Icon(Icons.add, size: 20),
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        heroTag: null,
+        onPressed: () => ReminderFormDialog.show(context: context),
+      ),
       body: SafeArea(
         bottom: false,
         child: Padding(
@@ -145,23 +153,18 @@ class _MobileRemindersScreenState extends State<MobileRemindersScreen> {
     final vehicleCtrl = Get.find<VehicleController>();
     final customerCtrl = Get.find<CustomerController>();
     final reminderCtrl = Get.find<ReminderController>();
-    final invoiceCtrl = Get.find<InvoiceController>();
 
     final vehicle = vehicleCtrl.getVehicleById(reminder.vehicleId);
-    final invoice = reminder.invoiceId == null
-        ? null
-        : invoiceCtrl.getInvoiceById(reminder.invoiceId!);
     final customer = customerCtrl.getCustomerById(reminder.customerId);
 
     final (Color color, String label) = _reminderUrgency(reminder);
     final isCompleted = reminder.completed;
 
     return ErpMobileTile(
-      onTap: () {
-        if (invoice != null) {
-          Get.to(() => InvoicePreviewScreen(invoiceId: invoice.invoiceId));
-        }
-      },
+      onTap: () => ReminderDetailsDialog.openForReminder(
+        context: context,
+        reminder: reminder,
+      ),
       leading: CircleAvatar(
         backgroundColor: color.withOpacity(0.1),
         child: Icon(Icons.notifications_outlined, color: color),
@@ -212,6 +215,23 @@ class _MobileRemindersScreenState extends State<MobileRemindersScreen> {
           ),
           AppPopupMenu(
             options: [
+              AppPopupMenuOption(
+                icon: Icons.visibility_outlined,
+                label: 'View Details',
+                onTap: () {
+                  ReminderDetailsDialog.show(
+                    context: context,
+                    reminderId: reminder.reminderId,
+                  );
+                },
+              ),
+              AppPopupMenuOption(
+                icon: Icons.edit_outlined,
+                label: 'Edit',
+                onTap: () {
+                  ReminderFormDialog.show(context: context, reminder: reminder);
+                },
+              ),
               if (!isCompleted)
                 AppPopupMenuOption(
                   icon: Icons.check_sharp,

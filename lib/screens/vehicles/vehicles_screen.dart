@@ -13,6 +13,7 @@ import 'package:tcs/services/customer_cache.dart';
 import 'package:tcs/utils/responsive.dart';
 
 import 'package:tcs/widgets/adder_button.dart';
+import 'package:tcs/widgets/app_bottom_sheet.dart';
 import 'package:tcs/widgets/app_popup_menu.dart';
 import 'package:tcs/widgets/delete_confirmation_dialog.dart';
 import 'package:tcs/widgets/erp_mobile_tile.dart';
@@ -310,26 +311,9 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             icon: Icons.edit_outlined,
             label: 'Edit',
             onTap: () {
-              showModalBottomSheet(
+              AppBottomSheet.show(
                 context: context,
-                isScrollControlled: true,
-                isDismissible: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) {
-                  return DraggableScrollableSheet(
-                    expand: false,
-                    initialChildSize: 0.80,
-                    minChildSize: 0.80,
-                    maxChildSize: 0.92,
-                    shouldCloseOnMinExtent: true,
-                    builder: (context, scrollController) {
-                      return AddVehicleDialog(
-                        vehicle: vehicle,
-                        scrollController: scrollController,
-                      );
-                    },
-                  );
-                },
+                builder: (_) => AddVehicleDialog(vehicle: vehicle),
               );
             },
           ),

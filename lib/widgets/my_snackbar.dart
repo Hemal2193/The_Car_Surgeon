@@ -4,6 +4,9 @@ import 'package:tcs/main.dart';
 enum SnackbarType { normal, success, error, info }
 
 class MySnackbar {
+  static const double _desktopBreakpoint = 600;
+  static const double _desktopWidth = 340;
+
   static void show({
     required String message,
     String? title,
@@ -13,114 +16,117 @@ class MySnackbar {
     BuildContext? context,
     Duration duration = const Duration(seconds: 4),
   }) {
-    // 1. Set up subtle, highly readable text/icon colors based on the type
-    Color titleColor = const Color(
-      0xFF1A1A1A,
-    ); // Normal default dark grey/black
-    Color labelColor = const Color(
-      0xFF4A4A4A,
-    ); // Normal default muted body text
-    IconData? defaultIcon;
+    final BuildContext? local = context != null && context.mounted
+        ? context
+        : null;
 
-    switch (type) {
-      case SnackbarType.success:
-        titleColor = const Color(0xFF1B5E20); // Darker, rich readable green
-        labelColor = const Color(0xFF2E7D32); // Distinct, readable green
-        defaultIcon = Icons.check_circle_outline;
-        break;
-      case SnackbarType.error:
-        titleColor = const Color(0xFFB71C1C); // Darker, clear crimson red
-        labelColor = const Color(0xFFC62828); // Distinct, readable red
-        defaultIcon = Icons.error_outline;
-        break;
-      case SnackbarType.info:
-        titleColor = const Color(0xFF0D47A1); // Darker, rich ocean blue
-        labelColor = const Color(0xFF1565C0); // Distinct, readable blue
-        defaultIcon = Icons.info_outline;
-        break;
-      case SnackbarType.normal:
-        titleColor = const Color(0xFF000000); // Sharp pure black title
-        labelColor = const Color(0xFF333333); // High-contrast off-black label
-        defaultIcon = Icons.notifications_none;
-        break;
-    }
+    final messenger = local != null
+        ? ScaffoldMessenger.of(local)
+        : snackbarKey.currentState;
+    if (messenger == null) return;
 
-    // Allow user override icon if explicitly passed, otherwise use default
-    final IconData finalIcon = icon ?? defaultIcon;
+    // Falls back to the messenger's own context, so desktop sizing
+    // works even when no context is passed.
+    final screenWidth = MediaQuery.sizeOf(local ?? messenger.context).width;
+    final isDesktop = screenWidth > _desktopBreakpoint;
 
-    // 2. Build the SnackBar instance
+    final IconData finalIcon =
+        icon ??
+        switch (type) {
+          SnackbarType.success => Icons.check_rounded,
+          SnackbarType.error => Icons.priority_high_rounded,
+          SnackbarType.info => Icons.info_outline_rounded,
+          SnackbarType.normal => Icons.notifications_none_rounded,
+        };
+
     final snackBar = SnackBar(
-      elevation: 6, // Visible, distinct elevation drop shadow
+      // The card is drawn in the content, so the SnackBar itself is invisible.
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.none,
       behavior: SnackBarBehavior.floating,
-      backgroundColor: Colors.white, // Locked to clean white background
       duration: duration,
-      dismissDirection:
-          DismissDirection.horizontal, // Enables clean swipe-to-dismiss
-      // Black border line styling with custom rounded corners
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(
-          color: Colors.black45, // Sharp, premium black border
-          width: 1.5,
-        ),
-      ),
+      dismissDirection: DismissDirection.horizontal,
+      // Desktop: bottom right. Mobile: full width with side gaps.
+      margin: isDesktop
+          ? EdgeInsets.only(
+              left: screenWidth - _desktopWidth - 20,
+              right: 20,
+              bottom: 20,
+            )
+          : const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      // Builder reads the app theme from where the snackbar is displayed.
+      content: Builder(
+        builder: (context) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final Color ink = isDark ? Colors.white : Colors.black;
+          final Color paper = isDark ? Colors.black : Colors.white;
 
-      // Desktop vs Mobile layout responsive sizing constraints
-      width: context != null && MediaQuery.of(context).size.width > 600
-          ? 420
-          : null,
-      margin: const EdgeInsets.only(left: 20, right: 20, bottom: 20),
-      content: Row(
-        children: [
-          if (showIcon) ...[
-            Icon(finalIcon, color: titleColor, size: 24),
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // Errors are inverted so they stand out without using colour.
+          final isError = type == SnackbarType.error;
+          final background = isError ? ink : paper;
+          final foreground = isError ? paper : ink;
+
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: ink, width: 1.5),
+            ),
+            child: Row(
               children: [
-                if (title != null) ...[
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: titleColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                      letterSpacing: 0.2,
+                if (showIcon) ...[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: foreground,
+                      shape: BoxShape.circle,
                     ),
+                    child: Icon(finalIcon, color: background, size: 18),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(width: 12),
                 ],
-                Text(
-                  message,
-                  style: TextStyle(
-                    color: labelColor,
-                    fontSize: 13,
-                    fontWeight: title != null
-                        ? FontWeight.normal
-                        : FontWeight.w500,
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (title != null) ...[
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: foreground,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
+                      Text(
+                        message,
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: 13,
+                          fontWeight: title != null
+                              ? FontWeight.w400
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
 
-    // 3. Clear any active snackbars and show the new one.
-    //    Use context-based ScaffoldMessenger when available so the snackbar
-    //    is owned by the current route's Scaffold. This prevents the snackbar
-    //    from lingering and jumping position when the user pops the route
-    //    while a snackbar is still visible.
-    if (context != null) {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(snackBar);
-    } else {
-      snackbarKey.currentState?.clearSnackBars();
-      snackbarKey.currentState?.showSnackBar(snackBar);
-    }
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(snackBar);
   }
 }

@@ -5,6 +5,7 @@ import 'package:tcs/utils/responsive.dart';
 
 import '../../controllers/item_controller.dart';
 import '../../models/item_model.dart';
+import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/custom_button.dart';
 
@@ -422,152 +423,103 @@ class _AddItemDialogState extends State<AddItemDialog> {
   }
 
   Widget _buildMobileAddItem(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: AnimatedPadding(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    return AppBottomSheetContainer(
+      scrollController: widget.scrollController,
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(),
+          const SizedBox(height: 20),
+
+          _field("Item Name *", nameController),
+          if (_nameError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              _nameError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 14),
+
+          _label("Type"),
+          Wrap(
+            spacing: 10,
+            children: types.map((t) {
+              final selected = selectedType == t;
+
+              return _chip(
+                t,
+                selected,
+                () => setState(() => selectedType = t),
+              );
+            }).toList(),
           ),
-          child: Column(
+
+          const SizedBox(height: 14),
+
+          Row(
             children: [
-              SizedBox(height: 14),
-              _handleBar(),
+              Expanded(child: _field("HSN / SAC", hsnController)),
+              const SizedBox(width: 12),
 
+              Expanded(child: _gstField()),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          _label("Qty Type"),
+          Wrap(
+            spacing: 10,
+            children: [
+              ...qtyTypes.map((q) {
+                final selected = selectedQtyType == q;
+                return _chip(
+                  q,
+                  selected,
+                  () => setState(() => selectedQtyType = q),
+                );
+              }),
+              _chip("+ Add", false, _showAddUnitDialog),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          Row(
+            children: [
               Expanded(
-                child: SingleChildScrollView(
-                  controller: widget.scrollController,
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    20,
-                    20,
-                    40 + MediaQuery.of(context).viewInsets.bottom,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _title(),
-                      const SizedBox(height: 20),
+                child: _field(
+                  "Price",
+                  priceController,
+                  keyboard: TextInputType.number,
+                ),
+              ),
+              const SizedBox(width: 10),
 
-                      _field("Item Name *", nameController),
-                      if (_nameError != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _nameError!,
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-
-                      _label("Type"),
-                      Wrap(
-                        spacing: 10,
-                        children: types.map((t) {
-                          final selected = selectedType == t;
-
-                          return _chip(
-                            t,
-                            selected,
-                            () => setState(() => selectedType = t),
-                          );
-                        }).toList(),
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      Row(
-                        children: [
-                          Expanded(child: _field("HSN / SAC", hsnController)),
-                          const SizedBox(width: 12),
-
-                          Expanded(child: _gstField()),
-                        ],
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      _label("Qty Type"),
-                      Wrap(
-                        spacing: 10,
-                        children: [
-                          ...qtyTypes.map((q) {
-                            final selected = selectedQtyType == q;
-                            return _chip(
-                              q,
-                              selected,
-                              () => setState(() => selectedQtyType = q),
-                            );
-                          }),
-                          _chip("+ Add", false, _showAddUnitDialog),
-                        ],
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _field(
-                              "Price",
-                              priceController,
-                              keyboard: TextInputType.number,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-
-                          //automatically counts the price with selected gst
-                          Expanded(
-                            child: _field(
-                              "With GST",
-                              priceWithGstController,
-                              keyboard: TextInputType.none,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_priceError != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _priceError!,
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-
-                      const SizedBox(height: 24),
-
-                      _buttons(),
-                    ],
-                  ),
+              //automatically counts the price with selected gst
+              Expanded(
+                child: _field(
+                  "With GST",
+                  priceWithGstController,
+                  keyboard: TextInputType.none,
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
+          if (_priceError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              _priceError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ],
 
-  Widget _handleBar() {
-    return Center(
-      child: Container(
-        width: 50,
-        height: 5,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade300,
-          borderRadius: BorderRadius.circular(10),
-        ),
+          const SizedBox(height: 24),
+
+          _buttons(),
+        ],
       ),
     );
   }

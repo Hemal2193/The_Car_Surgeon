@@ -187,39 +187,23 @@ class _MobilePaymentHistoryScreenState
                 },
               ),
               AppPopupMenuOption(
+                icon: Icons.edit_outlined,
+                label: 'Edit',
+                onTap: () {
+                  PaymentCollectionDialog.show(
+                    context: context,
+                    initialPayment: payment,
+                  );
+                },
+              ),
+              AppPopupMenuOption(
                 icon: Icons.delete_outline,
                 label: 'Delete',
-                onTap: () async {
-                  final confirmed = await showDialog<bool>(
+                onTap: () {
+                  PaymentCollectionDialog.confirmDelete(
                     context: context,
-                    builder: (ctx) => AlertDialog(
-                      backgroundColor: Colors.white,
-                      title: const Text('Delete Payment'),
-                      content: const Text(
-                        'Are you sure you want to delete this payment?',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text(
-                            'Cancel',
-                            style: TextStyle(color: Colors.black),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text(
-                            'Delete',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ),
-                      ],
-                    ),
+                    payment: payment,
                   );
-                  if (confirmed == true) {
-                    await Get.find<PaymentController>()
-                        .deletePayment(payment.paymentId);
-                  }
                 },
               ),
             ],

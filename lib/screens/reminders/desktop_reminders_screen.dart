@@ -4,8 +4,11 @@ import 'package:tcs/controllers/customer_controller.dart';
 import 'package:tcs/controllers/reminder_controller.dart';
 import 'package:tcs/controllers/vehicle_controller.dart';
 import 'package:tcs/models/reminder_model.dart';
+import 'package:tcs/screens/reminders/reminder_details_dialog.dart';
+import 'package:tcs/screens/reminders/reminder_form_dialog.dart';
 import 'package:tcs/services/whatsapp_share.dart';
 import 'package:tcs/utils/responsive.dart';
+import 'package:tcs/widgets/adder_button.dart';
 import 'package:tcs/widgets/app_popup_menu.dart';
 
 class DesktopRemindersScreen extends StatefulWidget {
@@ -96,11 +99,17 @@ class _DesktopRemindersScreenState extends State<DesktopRemindersScreen> {
                 style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
               ),
               const Spacer(),
-              if (_selectedIds.isNotEmpty)
+              if (_selectedIds.isNotEmpty) ...[
                 Text(
                   '${_selectedIds.length} selected',
                   style: const TextStyle(fontSize: 14, color: Colors.black54),
                 ),
+                const SizedBox(width: 16),
+              ],
+              adderButton(
+                label: 'New Reminder',
+                onPressed: () => ReminderFormDialog.show(context: context),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -326,6 +335,26 @@ class _DesktopRemindersScreenState extends State<DesktopRemindersScreen> {
                             DataCell(
                               AppPopupMenu(
                                 options: [
+                                  AppPopupMenuOption(
+                                    icon: Icons.visibility_outlined,
+                                    label: 'View Details',
+                                    onTap: () {
+                                      ReminderDetailsDialog.show(
+                                        context: context,
+                                        reminderId: r.reminderId,
+                                      );
+                                    },
+                                  ),
+                                  AppPopupMenuOption(
+                                    icon: Icons.edit_outlined,
+                                    label: 'Edit',
+                                    onTap: () {
+                                      ReminderFormDialog.show(
+                                        context: context,
+                                        reminder: r,
+                                      );
+                                    },
+                                  ),
                                   if (!isCompleted)
                                     AppPopupMenuOption(
                                       icon: Icons.check_sharp,

@@ -32,13 +32,16 @@ class InvoiceAdapter extends TypeAdapter<Invoice> {
       paymentStatus: fields[11] as InvoicePaymentStatus,
       balanceAmount: fields[12] as double?,
       discount: fields[13] as double?,
+      businessSnapshot: fields[15] == null
+          ? null
+          : Map<String, dynamic>.from(fields[15] as Map),
     );
   }
 
   @override
   void write(BinaryWriter writer, Invoice obj) {
     writer
-      ..writeByte(15)
+      ..writeByte(16)
       ..writeByte(0)
       ..write(obj.invoiceId)
       ..writeByte(1)
@@ -68,7 +71,9 @@ class InvoiceAdapter extends TypeAdapter<Invoice> {
       ..writeByte(13)
       ..write(obj.discount)
       ..writeByte(14)
-      ..write(obj.dueDate);
+      ..write(obj.dueDate)
+      ..writeByte(15)
+      ..write(obj.businessSnapshot);
   }
 
   @override

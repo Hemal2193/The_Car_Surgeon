@@ -59,6 +59,10 @@ class Invoice extends HiveObject {
   @HiveField(14)
   DateTime dueDate;
 
+  /// Immutable snapshot of business & tax details when the invoice was issued.
+  @HiveField(15)
+  Map<String, dynamic>? businessSnapshot;
+
   Invoice({
     required this.invoiceId,
     required this.customerId,
@@ -76,6 +80,7 @@ class Invoice extends HiveObject {
     this.paymentStatus = InvoicePaymentStatus.unpaid,
     double? balanceAmount,
     double? discount,
+    this.businessSnapshot,
   }) : discount = discount ?? 0,
        balanceAmount =
            balanceAmount ??
@@ -109,6 +114,16 @@ class Invoice extends HiveObject {
 
   double get taxAmount {
     return items.fold<double>(0, (sum, item) => sum + item.taxAmount);
+  }
+
+  /// Whether this issued invoice uses GST tax rules based on its snapshot
+  /// or (for legacy pre-snapshot invoices) whether any item carries tax.
+  bool get effectiveIsGstRegistered {
+    final snapshot = businessSnapshot;
+    if (snapshot != null && snapshot.containsKey('is_gst_registered')) {
+      return snapshot['is_gst_registered'] == true;
+    }
+    return taxAmount > 0 || items.any((item) => item.taxPercent > 0);
   }
 
   void recalculateFinancials({double collectedAmount = 0}) {

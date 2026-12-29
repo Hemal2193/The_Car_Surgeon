@@ -14,4 +14,6 @@ class HiveBoxes {
   static const reminders = 'reminders';
 
   static const String settings = 'settings';
+
+  static const String businessProfiles = 'business_profiles';
 }

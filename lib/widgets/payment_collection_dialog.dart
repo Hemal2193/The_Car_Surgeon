@@ -6,34 +6,68 @@ import 'package:tcs/controllers/payment_controller.dart';
 import 'package:tcs/controllers/vehicle_controller.dart';
 import 'package:tcs/database/id_generator.dart';
 import 'package:tcs/models/invoice_model.dart';
+import 'package:tcs/models/invoice_payment_status.dart';
 import 'package:tcs/models/payment_model.dart';
-import 'package:tcs/services/supabase_sync_service.dart';
+import 'package:tcs/widgets/delete_confirmation_dialog.dart';
 import 'package:tcs/widgets/my_snackbar.dart';
 
 import 'app_text_field.dart';
 import 'custom_button.dart';
 
-/// A reusable payment collection dialog.
+/// A reusable payment collection and editing dialog.
 ///
 /// [initialInvoice] – when provided (inside an invoice), the dialog shows
 /// payment summary directly without a search bar.
 ///
-/// When [initialInvoice] is null (outside an invoice), a search bar appears
-/// so the user can find an invoice by customer name, registration number,
-/// invoice ID, or phone number. Payment summary is hidden until a result is selected.
+/// [initialPayment] – when provided, opens in edit mode pre-filled with the
+/// existing payment details and updates it on save.
+///
+/// When both are null, a search bar appears so the user can find an invoice.
 class PaymentCollectionDialog extends StatefulWidget {
   final Invoice? initialInvoice;
+  final Payment? initialPayment;
 
-  const PaymentCollectionDialog({super.key, this.initialInvoice});
+  const PaymentCollectionDialog({
+    super.key,
+    this.initialInvoice,
+    this.initialPayment,
+  });
 
-  /// Convenience method to show the dialog.
+  /// Convenience method to show the dialog for collecting or editing a payment.
   static Future<void> show({
     required BuildContext context,
     Invoice? initialInvoice,
+    Payment? initialPayment,
   }) {
     return showDialog(
       context: context,
-      builder: (_) => PaymentCollectionDialog(initialInvoice: initialInvoice),
+      builder: (_) => PaymentCollectionDialog(
+        initialInvoice: initialInvoice,
+        initialPayment: initialPayment,
+      ),
+    );
+  }
+
+  /// Shows a confirmation dialog before soft-deleting a payment and syncing.
+  static Future<void> confirmDelete({
+    required BuildContext context,
+    required Payment payment,
+  }) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => DeleteConfirmationDialog(
+        title: 'Delete Payment',
+        message:
+            'Are you sure you want to delete payment ${payment.paymentId} (₹${payment.amount.toStringAsFixed(2)})?',
+        onDelete: () async {
+          await Get.find<PaymentController>().deletePayment(payment.paymentId);
+          MySnackbar.show(
+            title: 'Deleted',
+            message: 'Payment ${payment.paymentId} deleted successfully',
+            type: SnackbarType.success,
+          );
+        },
+      ),
     );
   }
 
@@ -48,6 +82,15 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
   final customerCtrl = Get.find<CustomerController>();
   final vehicleCtrl = Get.find<VehicleController>();
 
+  static const List<String> _paymentModes = [
+    'Cash',
+    'UPI',
+    'Bank Transfer',
+    'Cheque',
+    'Card',
+    'Net Banking',
+  ];
+
   final amountController = TextEditingController();
   final notesController = TextEditingController();
   final searchController = TextEditingController();
@@ -55,19 +98,24 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
   DateTime paymentDate = DateTime.now();
 
   Invoice? _selectedInvoice;
+  String _searchQuery = '';
 
-  /// Search results built from all invoices (used when initialInvoice is null)
-  List<_SearchResult> _allResults = [];
-  List<_SearchResult> _filteredResults = [];
-  bool _hasSearched = false;
+  bool get _isEditing => widget.initialPayment != null;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialInvoice != null) {
+    final editingPayment = widget.initialPayment;
+    if (editingPayment != null) {
+      _selectedInvoice =
+          widget.initialInvoice ??
+          invoiceCtrl.getInvoiceById(editingPayment.invoiceId);
+      amountController.text = editingPayment.amount.toStringAsFixed(2);
+      selectedMode = editingPayment.mode;
+      paymentDate = editingPayment.dateTime;
+      notesController.text = editingPayment.notes ?? '';
+    } else if (widget.initialInvoice != null) {
       _selectedInvoice = widget.initialInvoice;
-    } else {
-      _buildSearchIndex();
     }
   }
 
@@ -80,55 +128,57 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
   }
 
   // ---------------------------------------------------------------------------
-  // Search index
+  // Search & Suggestions
   // ---------------------------------------------------------------------------
-  void _buildSearchIndex() {
-    // Only invoices (not quotations) can collect payments
-    final invoices = invoiceCtrl.onlyInvoices;
-    final results = <_SearchResult>[];
+  List<_SearchResult> _buildAllResults() {
+    // Only invoices (not quotations) can collect payments, newest first.
+    final invoices = invoiceCtrl.onlyInvoices.toList()
+      ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
 
-    for (final inv in invoices) {
+    return invoices.map((inv) {
       final customer = customerCtrl.getCustomerById(inv.customerId);
       final vehicle = vehicleCtrl.getVehicleById(inv.vehicleId);
 
-      results.add(
-        _SearchResult(
-          invoice: inv,
-          customerName: customer?.name ?? 'Unknown',
-          registrationNumber: vehicle?.registrationNumber ?? 'Unknown',
-          phone: customer?.contact1 ?? '',
-          invoiceId: inv.invoiceId,
-        ),
+      return _SearchResult(
+        invoice: inv,
+        customerName: customer?.name ?? 'Unknown',
+        registrationNumber: vehicle?.registrationNumber ?? 'Unknown',
+        phone: customer?.contact1 ?? '',
+        invoiceId: inv.invoiceId,
       );
-    }
+    }).toList();
+  }
 
-    _allResults = results;
+  List<_SearchResult> _suggestedResults(List<_SearchResult> allResults) {
+    return allResults.where((r) {
+      return r.invoice.paymentStatus != InvoicePaymentStatus.paid &&
+          r.invoice.balanceAmount > 0.005;
+    }).toList();
+  }
+
+  List<_SearchResult> _matchingResults(List<_SearchResult> allResults) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    return allResults.where((r) {
+      return r.customerName.toLowerCase().contains(q) ||
+          r.registrationNumber.toLowerCase().contains(q) ||
+          r.invoiceId.toLowerCase().contains(q) ||
+          r.phone.contains(q);
+    }).toList();
   }
 
   void _onSearchChanged(String query) {
     setState(() {
-      _hasSearched = query.trim().isNotEmpty;
-      if (query.trim().isEmpty) {
-        _filteredResults = [];
-        return;
-      }
-
-      final q = query.trim().toLowerCase();
-      _filteredResults = _allResults.where((r) {
-        return r.customerName.toLowerCase().contains(q) ||
-            r.registrationNumber.toLowerCase().contains(q) ||
-            r.invoiceId.toLowerCase().contains(q) ||
-            r.phone.contains(q);
-      }).toList();
+      _searchQuery = query;
     });
   }
 
   void _selectResult(_SearchResult result) {
     setState(() {
       _selectedInvoice = result.invoice;
-      _filteredResults = [];
-      _hasSearched = false;
+      _searchQuery = '';
       searchController.clear();
+      amountController.clear();
     });
   }
 
@@ -138,431 +188,520 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width > 700;
-    final hasInvoice = _selectedInvoice != null;
-    final invoice = _selectedInvoice;
 
-    double totalCollected = 0.0;
-    if (invoice != null) {
-      final payments = paymentCtrl.getPaymentsByInvoiceId(invoice.invoiceId);
-      if (payments.isNotEmpty) {
-        totalCollected = payments.fold<double>(0, (sum, p) => sum + p.amount);
-      }
-    }
+    return GetBuilder<InvoiceController>(
+      builder: (_) {
+        final invoice = _selectedInvoice == null
+            ? null
+            : (invoiceCtrl.getInvoiceById(_selectedInvoice!.invoiceId) ??
+                  _selectedInvoice);
+        final hasInvoice = invoice != null;
+        final isSearching = _searchQuery.trim().isNotEmpty;
 
-    return Dialog(
-      backgroundColor: Colors.white,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isDesktop ? 24 : 16,
-        vertical: 24,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: isDesktop ? 500 : double.infinity,
-          maxHeight: 700,
-        ),
-        child: ScrollConfiguration(
-          behavior: const ScrollBehavior().copyWith(scrollbars: false),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.all(isDesktop ? 20 : 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ==========================================================
-                  // HEADER
-                  // ==========================================================
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        final List<_SearchResult> allResults =
+            (widget.initialInvoice == null && !_isEditing)
+            ? _buildAllResults()
+            : const [];
+        final suggestedResults = isSearching
+            ? const <_SearchResult>[]
+            : _suggestedResults(allResults);
+        final filteredResults = isSearching
+            ? _matchingResults(allResults)
+            : const <_SearchResult>[];
+
+        double totalCollected = 0.0;
+        double otherCollected = 0.0;
+        if (invoice != null) {
+          final payments = paymentCtrl.getPaymentsByInvoiceId(
+            invoice.invoiceId,
+          );
+          for (final p in payments) {
+            totalCollected += p.amount;
+            if (!_isEditing ||
+                p.paymentId != widget.initialPayment!.paymentId) {
+              otherCollected += p.amount;
+            }
+          }
+        }
+
+        final double maxAllowedAmount = invoice == null
+            ? 0.0
+            : (invoice.grandTotal -
+                      invoice.advanceAmount -
+                      invoice.discount -
+                      otherCollected)
+                  .clamp(0.0, double.infinity);
+
+        final availableModes = _paymentModes.contains(selectedMode)
+            ? _paymentModes
+            : [..._paymentModes, selectedMode];
+
+        return Dialog(
+          backgroundColor: Colors.white,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 24 : 16,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: isDesktop ? 500 : double.infinity,
+              maxHeight: 700,
+            ),
+            child: ScrollConfiguration(
+              behavior: const ScrollBehavior().copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: EdgeInsets.all(isDesktop ? 20 : 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        "Collect Payment",
-                        style: TextStyle(
-                          fontSize: isDesktop ? 20 : 18,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      // ==========================================================
+                      // HEADER
+                      // ==========================================================
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _isEditing ? "Edit Payment" : "Collect Payment",
+                            style: TextStyle(
+                              fontSize: isDesktop ? 20 : 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
 
-                  const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                  // ==========================================================
-                  // SEARCH BAR (only when no initial invoice)
-                  // ==========================================================
-                  if (widget.initialInvoice == null) ...[
-                    AppTextField(
-                      hintText: "Search by Name, Invoice ID, Reg No, Phone...",
-                      controller: searchController,
-                      onChanged: _onSearchChanged,
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // ---- Search results list ----
-                    if (_filteredResults.isNotEmpty)
-                      Container(
-                        constraints: const BoxConstraints(maxHeight: 220),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey.shade300),
-                          borderRadius: BorderRadius.circular(8),
+                      // ==========================================================
+                      // SEARCH BAR & SUGGESTIONS (only when no initial invoice and not editing)
+                      // ==========================================================
+                      if (widget.initialInvoice == null && !_isEditing) ...[
+                        AppTextField(
+                          hintText:
+                              "Search by Name, Invoice ID, Reg No, Phone...",
+                          controller: searchController,
+                          onChanged: _onSearchChanged,
                         ),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          itemCount: _filteredResults.length,
-                          separatorBuilder: (_, _) =>
-                              Divider(height: 1, color: Colors.grey.shade200),
-                          itemBuilder: (context, index) {
-                            final r = _filteredResults[index];
-                            final balanceText = r.invoice.balanceAmount > 0
-                                ? 'Due'
-                                : 'Paid';
-                            return InkWell(
-                              onTap: () => _selectResult(r),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            r.invoiceId,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            "${r.registrationNumber}  ${r.customerName}",
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.grey.shade700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          "₹${r.invoice.grandTotal.toStringAsFixed(0)}",
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: r.invoice.balanceAmount > 0
-                                                ? Colors.black
-                                                : Colors.green,
-                                            borderRadius: BorderRadius.circular(
-                                              4,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            balanceText,
-                                            style: const TextStyle(
-                                              fontSize: 10,
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+
+                        const SizedBox(height: 12),
+
+                        if (isSearching) ...[
+                          if (filteredResults.isNotEmpty)
+                            _buildInvoiceList(filteredResults)
+                          else
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: Text(
+                                  "No invoices found",
+                                  style: TextStyle(color: Colors.grey.shade600),
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                      ),
-
-                    if (_hasSearched && _filteredResults.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: Text(
-                            "No invoices found",
-                            style: TextStyle(color: Colors.grey.shade600),
+                            ),
+                        ] else if (!hasInvoice) ...[
+                          Text(
+                            "Suggested Invoices",
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade800,
+                            ),
                           ),
+                          const SizedBox(height: 8),
+                          if (suggestedResults.isNotEmpty)
+                            _buildInvoiceList(suggestedResults)
+                          else
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: Text(
+                                  "No pending invoices",
+                                  style: TextStyle(color: Colors.grey.shade600),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ],
+
+                      const SizedBox(height: 20),
+
+                      // ==========================================================
+                      // PAYMENT SUMMARY (shown only when an invoice is selected)
+                      // ==========================================================
+                      if (hasInvoice)
+                        _buildPaymentSummary(invoice, totalCollected),
+
+                      const SizedBox(height: 20),
+
+                      // ==========================================================
+                      // FORM FIELDS (only when invoice selected)
+                      // ==========================================================
+                      if (hasInvoice) ...[
+                        // ---- AMOUNT ----
+                        Row(
+                          children: [
+                            const Text(
+                              "Payment Amount",
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                            const SizedBox(width: 10),
+                            InkWell(
+                              onTap: () {
+                                amountController.text = maxAllowedAmount
+                                    .toStringAsFixed(2);
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.grey.shade400,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    "Full Payment",
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
 
-                    // const SizedBox(height: 12),
+                        const SizedBox(height: 8),
 
-                    // Show a divider when no invoice selected yet
-                    // if (!hasInvoice) const Divider(),
-                  ],
+                        AppTextField(
+                          hintText: "Enter payment amount",
+                          controller: amountController,
+                          keyboardType: TextInputType.number,
+                        ),
 
-                  // ==========================================================
-                  // PAYMENT SUMMARY (shown only when an invoice is selected)
-                  // ==========================================================
-                  if (hasInvoice)
-                    _buildPaymentSummary(invoice!, totalCollected),
+                        const SizedBox(height: 16),
 
-                  const SizedBox(height: 20),
-
-                  // ==========================================================
-                  // FORM FIELDS (only when invoice selected)
-                  // ==========================================================
-                  if (hasInvoice) ...[
-                    // ---- AMOUNT ----
-                    Row(
-                      children: [
+                        // ---- PAYMENT MODE ----
                         const Text(
-                          "Payment Amount",
+                          "Payment Mode",
                           style: TextStyle(fontWeight: FontWeight.w500),
                         ),
-                        const SizedBox(width: 10),
+
+                        const SizedBox(height: 8),
+
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.grey.shade400),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: selectedMode,
+                              isExpanded: true,
+                              items: availableModes
+                                  .map(
+                                    (mode) => DropdownMenuItem(
+                                      value: mode,
+                                      child: Text(mode),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    selectedMode = value;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // ---- DATE ----
+                        const Text(
+                          "Payment Date",
+                          style: TextStyle(fontWeight: FontWeight.w500),
+                        ),
+
+                        const SizedBox(height: 8),
+
                         InkWell(
-                          onTap: () {
-                            amountController.text = invoice!.balanceAmount
-                                .toStringAsFixed(2);
+                          onTap: () async {
+                            final now = DateTime.now();
+                            final today = DateTime(
+                              now.year,
+                              now.month,
+                              now.day,
+                            );
+                            final paymentDay = DateTime(
+                              paymentDate.year,
+                              paymentDate.month,
+                              paymentDate.day,
+                            );
+                            final thirtyDaysAgo = today.subtract(
+                              const Duration(days: 30),
+                            );
+                            final firstDate = paymentDay.isBefore(thirtyDaysAgo)
+                                ? paymentDay
+                                : thirtyDaysAgo;
+                            final lastDate = paymentDay.isAfter(today)
+                                ? paymentDay
+                                : today;
+
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: paymentDay,
+                              firstDate: firstDate,
+                              lastDate: lastDate,
+                            );
+
+                            if (picked != null) {
+                              setState(() {
+                                paymentDate = picked;
+                              });
+                            }
                           },
                           child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 14,
+                            ),
                             decoration: BoxDecoration(
                               border: Border.all(color: Colors.grey.shade400),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              child: Text(
-                                "Full Payment",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
+                            child: Text(
+                              "${paymentDate.day.toString().padLeft(2, '0')}-"
+                              "${paymentDate.month.toString().padLeft(2, '0')}-"
+                              "${paymentDate.year}",
                             ),
                           ),
                         ),
-                      ],
-                    ),
 
-                    const SizedBox(height: 8),
+                        const SizedBox(height: 16),
 
-                    AppTextField(
-                      hintText: "Enter payment amount",
-                      controller: amountController,
-                      keyboardType: TextInputType.number,
-                    ),
+                        // ---- NOTES ----
+                        const Text(
+                          "Notes",
+                          style: TextStyle(fontWeight: FontWeight.w500),
+                        ),
 
-                    const SizedBox(height: 16),
+                        const SizedBox(height: 8),
 
-                    // ---- PAYMENT MODE ----
-                    const Text(
-                      "Payment Mode",
-                      style: TextStyle(fontWeight: FontWeight.w500),
-                    ),
+                        AppTextField(
+                          hintText: "Notes (optional)",
+                          controller: notesController,
+                          maxLines: 2,
+                        ),
 
-                    const SizedBox(height: 8),
+                        const SizedBox(height: 24),
 
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey.shade400),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: selectedMode,
-                          isExpanded: true,
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'Cash',
-                              child: Text('Cash'),
+                        // ---- ACTION BUTTONS ----
+                        Row(
+                          children: [
+                            Expanded(
+                              child: cButton(
+                                () {
+                                  Navigator.pop(context);
+                                },
+                                "Cancel",
+                                false,
+                              ),
                             ),
-                            DropdownMenuItem(value: 'UPI', child: Text('UPI')),
-                            DropdownMenuItem(
-                              value: 'Bank Transfer',
-                              child: Text('Bank Transfer'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Cheque',
-                              child: Text('Cheque'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Card',
-                              child: Text('Card'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'Net Banking',
-                              child: Text('Net Banking'),
+
+                            const SizedBox(width: 12),
+
+                            Expanded(
+                              child: cButton(
+                                () async {
+                                  final amount = double.tryParse(
+                                    amountController.text.trim(),
+                                  );
+
+                                  if (amount == null || amount <= 0) {
+                                    MySnackbar.show(
+                                      title: "Error",
+                                      message: "Please enter a valid amount",
+                                      type: SnackbarType.error,
+                                      context: context,
+                                    );
+                                    return;
+                                  }
+
+                                  if (amount > maxAllowedAmount + 0.01) {
+                                    MySnackbar.show(
+                                      title: "Overpayment",
+                                      message:
+                                          "Amount cannot exceed remaining payable balance of ₹${maxAllowedAmount.toStringAsFixed(2)}",
+                                      type: SnackbarType.error,
+                                      context: context,
+                                    );
+                                    return;
+                                  }
+
+                                  final trimmedNotes = notesController.text
+                                      .trim();
+                                  final normalizedNotes = trimmedNotes.isEmpty
+                                      ? null
+                                      : trimmedNotes;
+
+                                  if (_isEditing) {
+                                    final updatedPayment = Payment(
+                                      paymentId:
+                                          widget.initialPayment!.paymentId,
+                                      invoiceId:
+                                          widget.initialPayment!.invoiceId,
+                                      dateTime: paymentDate,
+                                      mode: selectedMode,
+                                      amount: amount,
+                                      notes: normalizedNotes,
+                                    );
+                                    await paymentCtrl.updatePayment(
+                                      updatedPayment,
+                                    );
+                                  } else {
+                                    final payment = Payment(
+                                      paymentId:
+                                          IdGenerator.generatePaymentId(),
+                                      invoiceId: invoice.invoiceId,
+                                      dateTime: paymentDate,
+                                      mode: selectedMode,
+                                      amount: amount,
+                                      notes: normalizedNotes,
+                                    );
+                                    await paymentCtrl.addPayment(payment);
+                                  }
+
+                                  if (context.mounted) {
+                                    Navigator.pop(context);
+                                  }
+
+                                  MySnackbar.show(
+                                    title: "Success",
+                                    message: _isEditing
+                                        ? "Payment updated successfully"
+                                        : "Payment collected successfully",
+                                    type: SnackbarType.success,
+                                  );
+                                },
+                                _isEditing ? "Update" : "Collect",
+                                true,
+                              ),
                             ),
                           ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() {
-                                selectedMode = value;
-                              });
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // ---- DATE ----
-                    const Text(
-                      "Payment Date",
-                      style: TextStyle(fontWeight: FontWeight.w500),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: paymentDate,
-                          firstDate: DateTime.now().subtract(
-                            const Duration(days: 30),
-                          ),
-                          lastDate: DateTime.now(),
-                        );
-
-                        if (picked != null) {
-                          setState(() {
-                            paymentDate = picked;
-                          });
-                        }
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey.shade400),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          "${paymentDate.day.toString().padLeft(2, '0')}-"
-                          "${paymentDate.month.toString().padLeft(2, '0')}-"
-                          "${paymentDate.year}",
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // ---- NOTES ----
-                    const Text(
-                      "Notes",
-                      style: TextStyle(fontWeight: FontWeight.w500),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    AppTextField(
-                      hintText: "Notes (optional)",
-                      controller: notesController,
-                      maxLines: 2,
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // ---- ACTION BUTTONS ----
-                    Row(
-                      children: [
-                        Expanded(
-                          child: cButton(
-                            () {
-                              Navigator.pop(context);
-                            },
-                            "Cancel",
-                            false,
-                          ),
-                        ),
-
-                        const SizedBox(width: 12),
-
-                        Expanded(
-                          child: cButton(
-                            () async {
-                              final amount = double.tryParse(
-                                amountController.text,
-                              );
-
-                              if (amount == null || amount <= 0) {
-                                MySnackbar.show(
-                                  title: "Error",
-                                  message: "Please enter a valid amount",
-                                  type: SnackbarType.error,
-                                  context: context,
-                                );
-                                return;
-                              }
-
-                              final payment = Payment(
-                                paymentId: IdGenerator.generatePaymentId(),
-                                invoiceId: invoice!.invoiceId,
-                                dateTime: paymentDate,
-                                mode: selectedMode,
-                                amount: amount,
-                                notes: notesController.text.trim().isEmpty
-                                    ? null
-                                    : notesController.text.trim(),
-                              );
-
-                              await paymentCtrl.addPayment(payment);
-
-                              Get.find<SupabaseSyncService>().syncPayments();
-
-                              invoiceCtrl.updateInvoicePaymentStatus(
-                                invoice.invoiceId,
-                              );
-
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-
-                              MySnackbar.show(
-                                title: "Success",
-                                message: "Payment collected successfully",
-                                type: SnackbarType.success,
-                                context: context,
-                              );
-                            },
-                            "Collect",
-                            true,
-                          ),
                         ),
                       ],
-                    ),
-                  ],
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+        );
+      },
+    );
+  }
+
+  Widget _buildInvoiceList(List<_SearchResult> items) {
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 220),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: ListView.separated(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: items.length,
+        separatorBuilder: (_, _) =>
+            Divider(height: 1, color: Colors.grey.shade200),
+        itemBuilder: (context, index) {
+          final r = items[index];
+          final status = r.invoice.paymentStatus;
+          final balanceAmount = r.invoice.balanceAmount < 0
+              ? 0.0
+              : r.invoice.balanceAmount;
+          return InkWell(
+            onTap: () => _selectResult(r),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          r.invoiceId,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "${r.registrationNumber}  ${r.customerName}",
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        "₹${balanceAmount.toStringAsFixed(2)}",
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: status.color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          status.label,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: status.color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -580,7 +719,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            "Invoice: ${invoice.invoiceId}",
+            invoice.invoiceId,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),

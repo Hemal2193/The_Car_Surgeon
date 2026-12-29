@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:tcs/database/hive_boxes.dart';
 
 class AuthService {
   static final SupabaseClient _supabase = Supabase.instance.client;
@@ -107,16 +109,26 @@ class AuthService {
 
   /// ---------------- GET USER APPROVAL STATUS ----------------
   static Future<bool> getUserApprovalStatus(String userId) async {
+    final cacheKey = 'approval_status_$userId';
     try {
       final response = await _supabase
           .from('users')
           .select('is_approved')
           .eq('user_id', userId)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 5));
 
-      return response != null && response['is_approved'] == true;
+      final approved = response != null && response['is_approved'] == true;
+      if (Hive.isBoxOpen(HiveBoxes.settings)) {
+        await Hive.box(HiveBoxes.settings).put(cacheKey, approved);
+      }
+      return approved;
     } catch (e) {
       debugPrint('Get approval status error: $e');
+      if (Hive.isBoxOpen(HiveBoxes.settings)) {
+        return Hive.box(HiveBoxes.settings).get(cacheKey, defaultValue: false) ==
+            true;
+      }
       return false;
     }
   }

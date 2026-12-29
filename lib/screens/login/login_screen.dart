@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/routes/app_routes.dart';
 import 'package:tcs/services/auth_service.dart';
 import 'package:tcs/services/supabase_sync_service.dart';
@@ -49,19 +50,28 @@ class _LoginScreenState extends State<LoginScreen> {
     _approvalChannel?.unsubscribe();
   }
 
-  void _navigateToDashboard() {
-    AppRoutes.offAll(AppRoutes.home);
+  Future<void> _navigateAfterAuth(String userId) async {
+    final hasProfile = await Get.find<BusinessProfileController>()
+        .ensureProfileLoadedForUser(userId);
+    if (!mounted) return;
+    AppRoutes.offAll(hasProfile ? AppRoutes.home : AppRoutes.businessSetup);
   }
 
   Future<void> _startApprovalListener(String userId) async {
     _approvalChannel?.unsubscribe();
-    _approvalChannel = AuthService.watchUserApproval(userId, (approved) {
+    _approvalChannel = AuthService.watchUserApproval(userId, (approved) async {
       if (approved && mounted) {
+        try {
+          await Get.find<SupabaseSyncService>().syncAfterLogin();
+        } catch (e) {
+          debugPrint("Post-approval sync error: $e");
+        }
+        if (!mounted) return;
         setState(() {
           _isLoading = false;
           _isApprovedMessage = null;
         });
-        _navigateToDashboard();
+        await _navigateAfterAuth(userId);
       }
     });
   }
@@ -70,16 +80,15 @@ class _LoginScreenState extends State<LoginScreen> {
     await AuthService.ensureUserRow(user);
     final isApproved = await AuthService.getUserApprovalStatus(user.id);
 
-    // Trigger sync after successful login so data is fetched
-    try {
-      await Get.find<SupabaseSyncService>().syncAfterLogin();
-    } catch (e) {
-      debugPrint("Post-login sync error: $e");
-    }
-
     if (isApproved) {
+      // Trigger sync after successful login so data is fetched
+      try {
+        await Get.find<SupabaseSyncService>().syncAfterLogin();
+      } catch (e) {
+        debugPrint("Post-login sync error: $e");
+      }
       if (mounted) {
-        _navigateToDashboard();
+        await _navigateAfterAuth(user.id);
       }
     } else {
       if (mounted) {

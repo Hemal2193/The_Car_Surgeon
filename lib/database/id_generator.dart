@@ -1,152 +1,74 @@
+import 'dart:async';
+
 import 'package:hive/hive.dart';
 import 'hive_boxes.dart';
 
 class IdGenerator {
+  static void _persistCounter(String key, int value) {
+    final settingsBox = Hive.box(HiveBoxes.settings);
+    Zone.root.run(() {
+      unawaited(settingsBox.put(key, value));
+    });
+  }
+
+  static void _seedCounter(String key, int maxValue) {
+    final settingsBox = Hive.box(HiveBoxes.settings);
+    final existing = settingsBox.get(key, defaultValue: 0);
+    if (maxValue > existing) {
+      _persistCounter(key, maxValue);
+    }
+  }
+
+  static String _generateId(String key, String prefix) {
+    final settingsBox = Hive.box(HiveBoxes.settings);
+    final nextNumber = (settingsBox.get(key, defaultValue: 0) as int) + 1;
+    _persistCounter(key, nextNumber);
+    return '$prefix-${nextNumber.toString().padLeft(4, '0')}';
+  }
+
   /// Seeds the customer counter so the next ID continues from [maxValue].
   /// Called once on startup by [IdResolver].
-  static void setInitialCustomerId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('customer_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('customer_counter', maxValue);
-    }
-  }
+  static void setInitialCustomerId(int maxValue) =>
+      _seedCounter('customer_counter', maxValue);
 
-  static String generateCustomerId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('customer_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('customer_counter', currentNumber);
-
-    return 'CUST-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generateCustomerId() =>
+      _generateId('customer_counter', 'CUST');
 
   /// Seeds the vehicle counter so the next ID continues from [maxValue].
-  static void setInitialVehicleId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('vehicle_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('vehicle_counter', maxValue);
-    }
-  }
+  static void setInitialVehicleId(int maxValue) =>
+      _seedCounter('vehicle_counter', maxValue);
 
-  static String generateVehicleId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('vehicle_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('vehicle_counter', currentNumber);
-
-    return 'VEH-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generateVehicleId() => _generateId('vehicle_counter', 'VEH');
 
   /// Seeds the item counter so the next ID continues from [maxValue].
-  static void setInitialItemId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('item_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('item_counter', maxValue);
-    }
-  }
+  static void setInitialItemId(int maxValue) =>
+      _seedCounter('item_counter', maxValue);
 
-  static String generateItemId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('item_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('item_counter', currentNumber);
-
-    return 'ITEM-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generateItemId() => _generateId('item_counter', 'ITEM');
 
   /// Seeds the invoice counter so the next ID continues from [maxValue].
-  static void setInitialInvoiceId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('invoice_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('invoice_counter', maxValue);
-    }
-  }
+  static void setInitialInvoiceId(int maxValue) =>
+      _seedCounter('invoice_counter', maxValue);
 
-  static String generateInvoiceId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('invoice_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('invoice_counter', currentNumber);
-
-    return 'INV-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generateInvoiceId() => _generateId('invoice_counter', 'INV');
 
   /// Seeds the quotation counter so the next ID continues from [maxValue].
-  static void setInitialQuotationId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('quotation_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('quotation_counter', maxValue);
-    }
-  }
+  static void setInitialQuotationId(int maxValue) =>
+      _seedCounter('quotation_counter', maxValue);
 
-  static String generateQuotationId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('quotation_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('quotation_counter', currentNumber);
-
-    return 'QUO-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generateQuotationId() =>
+      _generateId('quotation_counter', 'QUO');
 
   /// Seeds the reminder counter so the next ID continues from [maxValue].
-  static void setInitialReminderId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('reminder_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('reminder_counter', maxValue);
-    }
-  }
+  static void setInitialReminderId(int maxValue) =>
+      _seedCounter('reminder_counter', maxValue);
 
-  static String generateReminderId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('reminder_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('reminder_counter', currentNumber);
-
-    return 'REM-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generateReminderId() =>
+      _generateId('reminder_counter', 'REM');
 
   /// Seeds the payment counter so the next ID continues from [maxValue].
-  static void setInitialPaymentId(int maxValue) {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-    final existing = settingsBox.get('payment_counter', defaultValue: 0);
-    if (maxValue > existing) {
-      settingsBox.put('payment_counter', maxValue);
-    }
-  }
+  static void setInitialPaymentId(int maxValue) =>
+      _seedCounter('payment_counter', maxValue);
 
-  static String generatePaymentId() {
-    final settingsBox = Hive.box(HiveBoxes.settings);
-
-    int currentNumber = settingsBox.get('payment_counter', defaultValue: 0);
-
-    currentNumber++;
-
-    settingsBox.put('payment_counter', currentNumber);
-
-    return 'PAY-${currentNumber.toString().padLeft(4, '0')}';
-  }
+  static String generatePaymentId() => _generateId('payment_counter', 'PAY');
 }

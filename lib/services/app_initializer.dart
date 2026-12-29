@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tcs/controllers/app_navigation_controller.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/controllers/customer_controller.dart';
 import 'package:tcs/controllers/invoice_controller.dart';
 import 'package:tcs/controllers/item_controller.dart';
@@ -12,6 +13,7 @@ import 'package:tcs/controllers/reminder_controller.dart';
 import 'package:tcs/controllers/vehicle_controller.dart';
 import 'package:tcs/database/hive_boxes.dart';
 import 'package:tcs/database/id_resolver.dart';
+import 'package:tcs/models/business_profile_model.dart';
 import 'package:tcs/models/customer_model.dart';
 import 'package:tcs/models/invoice_model.dart';
 import 'package:tcs/models/invoice_payment_status.dart';
@@ -98,6 +100,7 @@ class AppInitializer {
 
     // --- Controllers ---
     Get.put(AppNavigationController(), permanent: true);
+    Get.put(BusinessProfileController(), permanent: true);
     final customerController = Get.put(CustomerController(), permanent: true);
     Get.put(ItemController(), permanent: true);
     Get.put(VehicleController(), permanent: true);
@@ -146,6 +149,9 @@ class AppInitializer {
     if (!Hive.isAdapterRegistered(9)) {
       Hive.registerAdapter<ReminderType>(ReminderTypeAdapter());
     }
+    if (!Hive.isAdapterRegistered(10)) {
+      Hive.registerAdapter<BusinessProfile>(BusinessProfileAdapter());
+    }
   }
 
   static Future<void> _openBoxes() async {
@@ -156,6 +162,7 @@ class AppInitializer {
     await Hive.openBox<Payment>(HiveBoxes.payments);
     await Hive.openBox<Reminder>(HiveBoxes.reminders);
     await Hive.openBox(HiveBoxes.settings);
+    await Hive.openBox<BusinessProfile>(HiveBoxes.businessProfiles);
   }
 }
 

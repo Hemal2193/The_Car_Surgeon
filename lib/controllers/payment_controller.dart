@@ -36,13 +36,19 @@ class PaymentController extends GetxController {
     ).fold(0, (sum, p) => sum + p.amount);
   }
 
+  void _triggerSync() {
+    if (Get.isRegistered<SupabaseSyncService>()) {
+      Get.find<SupabaseSyncService>().syncPayments();
+    }
+  }
+
   Future<void> addPayment(Payment payment) async {
     payment.updatedAt = DateTime.now();
     payment.isDeleted = false;
     payment.syncStatus = SyncStatus.pending;
     await _box.put(payment.paymentId, payment);
     Get.find<InvoiceController>().updateInvoicePaymentStatus(payment.invoiceId);
-    Get.find<SupabaseSyncService>().syncPayments();
+    _triggerSync();
 
     update();
   }
@@ -50,9 +56,9 @@ class PaymentController extends GetxController {
   Future<void> updatePayment(Payment payment) async {
     payment.updatedAt = DateTime.now();
     payment.syncStatus = SyncStatus.pending;
-    await payment.save();
+    await _box.put(payment.paymentId, payment);
     Get.find<InvoiceController>().updateInvoicePaymentStatus(payment.invoiceId);
-    Get.find<SupabaseSyncService>().syncPayments();
+    _triggerSync();
 
     update();
   }
@@ -67,7 +73,7 @@ class PaymentController extends GetxController {
       Get.find<InvoiceController>().updateInvoicePaymentStatus(
         payment.invoiceId,
       );
-      Get.find<SupabaseSyncService>().syncPayments();
+      _triggerSync();
 
       update();
     }
@@ -96,11 +102,15 @@ class PaymentController extends GetxController {
     if (payments.isNotEmpty) {
       update();
     }
-    Get.find<SupabaseSyncService>().syncPayments();
+    _triggerSync();
   }
 
   Future<void> upsertFromRemote(Payment payment) async {
     final existing = _box.get(payment.paymentId);
+    if (existing != null && !payment.updatedAt.isAfter(existing.updatedAt)) {
+      return;
+    }
+
     if (existing == null) {
       await _box.put(payment.paymentId, payment);
     } else {
@@ -112,10 +122,12 @@ class PaymentController extends GetxController {
         ..notes = payment.notes
         ..updatedAt = payment.updatedAt
         ..isDeleted = payment.isDeleted
-        ..syncStatus = payment.syncStatus
-        ..save();
+        ..syncStatus = payment.syncStatus;
+      await existing.save();
     }
-    Get.find<InvoiceController>().updateInvoicePaymentStatus(payment.invoiceId);
+    Get.find<InvoiceController>().recalculateLocalPaymentState(
+      payment.invoiceId,
+    );
 
     update();
   }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import 'package:tcs/controllers/business_profile_controller.dart';
 import 'package:tcs/controllers/payment_controller.dart';
 import 'package:tcs/controllers/reminder_controller.dart';
 import 'package:tcs/models/invoice_payment_status.dart';
@@ -160,8 +161,23 @@ class InvoiceController extends GetxController {
     invoice.syncStatus = SyncStatus.pending;
 
     invoiceBox.put(invoiceId, invoice);
+    invalidatePdfCache(invoiceId);
     update();
-    Get.find<SupabaseSyncService>().syncInvoices();
+    if (Get.isRegistered<SupabaseSyncService>()) {
+      Get.find<SupabaseSyncService>().syncInvoices();
+    }
+  }
+
+  /// Recalculates balance and payment status locally after pulling remote
+  /// payments without bumping [updatedAt] or triggering a re-upload.
+  void recalculateLocalPaymentState(String invoiceId) {
+    final invoice = invoiceBox.get(invoiceId);
+    if (invoice == null) return;
+
+    _refreshInvoicePaymentState(invoice);
+    invoiceBox.put(invoiceId, invoice);
+    invalidatePdfCache(invoiceId);
+    update();
   }
 
   /// CALLED WHEN PULLING DATA FROM SUPABASE
@@ -185,6 +201,12 @@ class InvoiceController extends GetxController {
     final quotation = invoiceBox.get(quotationId);
     if (quotation == null) return null;
     if (!BillingDocumentType.isQuotation(quotationId)) return null;
+
+    final Map<String, dynamic>? snapshot =
+        Get.isRegistered<BusinessProfileController>()
+        ? (Get.find<BusinessProfileController>().activeProfile?.toSnapshot() ??
+              quotation.businessSnapshot)
+        : quotation.businessSnapshot;
 
     final newInvoiceId = IdGenerator.generateInvoiceId();
     final newInvoice = Invoice(
@@ -212,6 +234,7 @@ class InvoiceController extends GetxController {
       discount: quotation.discount,
       advanceAmount: quotation.advanceAmount,
       paymentMethod: quotation.paymentMethod,
+      businessSnapshot: snapshot,
     );
 
     await addInvoice(newInvoice);

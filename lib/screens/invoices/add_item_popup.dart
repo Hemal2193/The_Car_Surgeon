@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:tcs/models/item_model.dart';
 import 'package:tcs/screens/items/add_item_dialog.dart';
 import 'package:tcs/utils/responsive.dart';
+import 'package:tcs/widgets/app_bottom_sheet.dart';
 import 'package:tcs/widgets/app_selector.dart';
 import 'package:tcs/widgets/app_text_field.dart';
 import '../../controllers/item_controller.dart';
@@ -15,47 +16,35 @@ import '../../controllers/item_controller.dart';
 /// If provided, the popup opens in edit mode with those values pre-filled.
 class AddItemPopup extends StatefulWidget {
   final Map<String, dynamic>? initialData;
+  final bool applyTax;
 
-  const AddItemPopup({super.key, this.initialData});
+  const AddItemPopup({
+    super.key,
+    this.initialData,
+    this.applyTax = true,
+  });
 
   /// Show as dialog on desktop, or as a bottom sheet on mobile.
   /// Returns a Map with keys: item, qty, rate, taxPercent, taxAmount, discount, discountIsPercent
   static Future<Map<String, dynamic>?> show(
     BuildContext context, {
     Map<String, dynamic>? initialData,
+    bool applyTax = true,
   }) {
     if (Responsive.isDesktop(context)) {
       return showDialog<Map<String, dynamic>>(
         context: context,
-        builder: (_) => AddItemPopup(initialData: initialData),
+        builder: (_) => AddItemPopup(
+          initialData: initialData,
+          applyTax: applyTax,
+        ),
       );
     } else {
-      return showModalBottomSheet<Map<String, dynamic>>(
+      return AppBottomSheet.show<Map<String, dynamic>>(
         context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.85,
-          minChildSize: 0.50,
-          maxChildSize: 0.92,
-          builder: (context, scrollController) {
-            return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-              ),
-              child: SingleChildScrollView(
-                controller: scrollController,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.of(context).viewInsets.bottom,
-                  ),
-                  child: AddItemPopup(initialData: initialData),
-                ),
-              ),
-            );
-          },
+        builder: (_) => AddItemPopup(
+          initialData: initialData,
+          applyTax: applyTax,
         ),
       );
     }
@@ -88,7 +77,9 @@ class _AddItemPopupState extends State<AddItemPopup> {
       _selectedItem = data['item'] as Item;
       _qty = data['qty'] as int;
       _rate = (data['rate'] as num).toDouble();
-      _taxPercent = (data['taxPercent'] as num).toDouble();
+      _taxPercent = widget.applyTax
+          ? (data['taxPercent'] as num).toDouble()
+          : 0.0;
       _discount = (data['discount'] as num).toDouble();
       _discountIsPercent = data['discountIsPercent'] as bool;
 
@@ -119,7 +110,8 @@ class _AddItemPopupState extends State<AddItemPopup> {
 
   double get _taxableValue => _baseAmount - _discountAmount;
 
-  double get _taxAmount => _taxableValue * _taxPercent / 100;
+  double get _taxAmount =>
+      widget.applyTax ? (_taxableValue * _taxPercent / 100) : 0.0;
 
   double get _totalAmount => _taxableValue + _taxAmount;
 
@@ -129,7 +121,7 @@ class _AddItemPopupState extends State<AddItemPopup> {
       if (i != null) {
         _rate = (i.price ?? 0).toDouble();
         _rateController.text = _rate.toStringAsFixed(2);
-        _taxPercent = i.gst;
+        _taxPercent = widget.applyTax ? i.gst : 0.0;
         _taxController.text = _taxPercent.toStringAsFixed(1);
       }
     });
@@ -159,7 +151,7 @@ class _AddItemPopupState extends State<AddItemPopup> {
       'item': _selectedItem!,
       'qty': _qty,
       'rate': _rate,
-      'taxPercent': _taxPercent,
+      'taxPercent': widget.applyTax ? _taxPercent : 0.0,
       'taxAmount': _taxAmount,
       'discount': _discount,
       'discountIsPercent': _discountIsPercent,
@@ -180,12 +172,18 @@ class _AddItemPopupState extends State<AddItemPopup> {
           width: 500,
           constraints: const BoxConstraints(maxHeight: 700),
           padding: const EdgeInsets.all(24),
-          child: content,
+          child: ScrollConfiguration(
+            behavior: const ScrollBehavior().copyWith(scrollbars: false),
+            child: SingleChildScrollView(child: content),
+          ),
         ),
       );
     }
 
-    return content;
+    return AppBottomSheetContainer(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      child: content,
+    );
   }
 
   Widget _buildContent(BuildContext context, bool isDesktop) {
@@ -193,57 +191,52 @@ class _AddItemPopupState extends State<AddItemPopup> {
         ? CrossAxisAlignment.start
         : CrossAxisAlignment.stretch;
 
-    return ScrollConfiguration(
-      behavior: const ScrollBehavior().copyWith(scrollbars: false),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: crossAxis,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // ---------- HEADER ----------
-            if (isDesktop)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _isEditing ? "Edit Item" : "Add Item",
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _isEditing ? "Edit Item" : "Add Item",
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
+    return Column(
+      crossAxisAlignment: crossAxis,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // ---------- HEADER ----------
+        if (isDesktop)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _isEditing ? "Edit Item" : "Add Item",
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _isEditing ? "Edit Item" : "Add Item",
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
 
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: isDesktop ? 0 : 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
                   // ---------- ITEM SELECTOR ----------
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -264,25 +257,9 @@ class _AddItemPopupState extends State<AddItemPopup> {
                               _onItemSelected(item);
                             }
                           } else {
-                            final item = await showModalBottomSheet<Item>(
+                            final item = await AppBottomSheet.show<Item>(
                               context: context,
-                              isScrollControlled: true,
-                              isDismissible: true,
-                              backgroundColor: Colors.transparent,
-                              builder: (_) {
-                                return DraggableScrollableSheet(
-                                  expand: false,
-                                  initialChildSize: 0.80,
-                                  minChildSize: 0.80,
-                                  maxChildSize: 0.92,
-                                  shouldCloseOnMinExtent: true,
-                                  builder: (context, scrollController) {
-                                    return AddItemDialog(
-                                      scrollController: scrollController,
-                                    );
-                                  },
-                                );
-                              },
+                              builder: (_) => const AddItemDialog(),
                             );
                             if (item != null) {
                               Get.find<ItemController>().update();
@@ -455,29 +432,30 @@ class _AddItemPopupState extends State<AddItemPopup> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-
                   // ---------- TAX RATE ----------
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "Tax Rate (%)",
-                        style: TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(height: 8),
-                      AppTextField(
-                        hintText: "Tax %",
-                        controller: _taxController,
-                        keyboardType: TextInputType.number,
-                        suffixText: "%",
-                        onChanged: (v) {
-                          _taxPercent = double.tryParse(v) ?? 0;
-                          setState(() {});
-                        },
-                      ),
-                    ],
-                  ),
+                  if (widget.applyTax) ...[
+                    const SizedBox(height: 16),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Tax Rate (%)",
+                          style: TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        const SizedBox(height: 8),
+                        AppTextField(
+                          hintText: "Tax %",
+                          controller: _taxController,
+                          keyboardType: TextInputType.number,
+                          suffixText: "%",
+                          onChanged: (v) {
+                            _taxPercent = double.tryParse(v) ?? 0;
+                            setState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
                   // ---------- DETAILS SUMMARY ----------
@@ -505,14 +483,16 @@ class _AddItemPopupState extends State<AddItemPopup> {
                           ),
                           const Divider(height: 12),
                           _detailRow(
-                            "Taxable Value",
+                            widget.applyTax ? "Taxable Value" : "Subtotal",
                             _taxableValue.toStringAsFixed(2),
                           ),
-                          const Divider(height: 12),
-                          _detailRow(
-                            "Tax Rate (${_taxPercent.toStringAsFixed(1)}%)",
-                            _taxAmount.toStringAsFixed(2),
-                          ),
+                          if (widget.applyTax) ...[
+                            const Divider(height: 12),
+                            _detailRow(
+                              "Tax Rate (${_taxPercent.toStringAsFixed(1)}%)",
+                              _taxAmount.toStringAsFixed(2),
+                            ),
+                          ],
                           const Divider(height: 12),
                           _detailRow(
                             "Total Amount",
@@ -548,15 +528,12 @@ class _AddItemPopupState extends State<AddItemPopup> {
                       ),
                     ),
                   ),
-                  SizedBox(height: isDesktop ? 0 : 24),
+                  SizedBox(height: isDesktop ? 0 : 8),
                 ],
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+            ],
+          );
+        }
 
   Widget _detailRow(String label, String value, {bool bold = false}) {
     return Row(

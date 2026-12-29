@@ -40,25 +40,47 @@ class _InvoicesScreenState extends State<InvoicesScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Get.find<InvoiceController>().isQuotationTabSelected.value = false;
-    });
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController!.addListener(() {
-      if (!_tabController!.indexIsChanging) {
-        setState(() {
-          _selectedTab = _tabController!.index == 0
-              ? _BillingTab.invoices
-              : _BillingTab.quotations;
-        });
-        Get.find<InvoiceController>().isQuotationTabSelected.value =
-            _selectedTab == _BillingTab.quotations;
+      if (mounted) {
+        Get.find<InvoiceController>().isQuotationTabSelected.value = false;
       }
     });
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController!.addListener(_handleTabChanged);
+    _tabController!.animation?.addListener(_handleTabSwipe);
+  }
+
+  void _handleTabChanged() {
+    final controller = _tabController;
+    if (controller == null) return;
+    _updateTabSelection(controller.index);
+  }
+
+  void _handleTabSwipe() {
+    final animation = _tabController?.animation;
+    if (animation == null) return;
+    _updateTabSelection(animation.value.round());
+  }
+
+  void _updateTabSelection(int index) {
+    final nextTab = index == 1 ? _BillingTab.quotations : _BillingTab.invoices;
+    final isQuotation = nextTab == _BillingTab.quotations;
+
+    final invoiceCtrl = Get.find<InvoiceController>();
+    if (invoiceCtrl.isQuotationTabSelected.value != isQuotation) {
+      invoiceCtrl.isQuotationTabSelected.value = isQuotation;
+    }
+    if (_selectedTab != nextTab && mounted) {
+      setState(() {
+        _selectedTab = nextTab;
+      });
+    }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _tabController?.animation?.removeListener(_handleTabSwipe);
+    _tabController?.removeListener(_handleTabChanged);
     _tabController?.dispose();
     super.dispose();
   }
@@ -418,22 +440,6 @@ class _InvoicesScreenState extends State<InvoicesScreen>
               ),
             ],
           ),
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () {
-            Get.to(
-              () => CreateInvoiceScreen(
-                isQuotation: _selectedTab == _BillingTab.quotations,
-              ),
-            );
-          },
-          label: Text(
-            _selectedTab == _BillingTab.invoices
-                ? "Create Invoice"
-                : "Create Quotation",
-          ),
-          icon: const Icon(Icons.add),
-          heroTag: null,
         ),
       ),
     );
