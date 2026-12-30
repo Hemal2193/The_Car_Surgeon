@@ -221,11 +221,9 @@ flutter build apk --release
 
 ## Development
 
-<<<<<<< HEAD
 Developed by **Hemal Parmar** as an independently built Flutter application for real-world garage operations, with an emphasis on practical workflows, responsive design and offline-first architecture.
 =======
 Developed by **Hemal Parmar** as an independently built Flutter application for real-world garage operations with an emphasis on practical workflows, responsive design and offline-first architecture.
->>>>>>> 98e2d789e9235cfdaea63fb9bc5dd561920b65c7
 
 ---
 
