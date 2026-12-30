@@ -211,30 +211,6 @@ flutter build windows --release
 flutter build apk --release
 ```
 
-<<<<<<< HEAD
-## Screenshots
-
-### Windows Desktop
-
-| Dashboard | Billing & Quotations |
-| :---: | :---: |
-| ![Windows Dashboard](docs/screenshots/desktop_dashboard.jpg) | ![Windows Billing](docs/screenshots/desktop_billing.jpg) |
-
-| Invoice PDF Preview | Payments |
-| :---: | :---: |
-| ![Windows Invoice PDF Preview](docs/screenshots/desktop_pdf_preview.jpg) | ![Windows Payments](docs/screenshots/desktop_payments.jpg) |
-
-### Android Mobile
-
-| Dashboard | Billing & Quotations |
-| :---: | :---: |
-| ![Android Dashboard](docs/screenshots/mobile_dashboard.jpg) | ![Android Billing](docs/screenshots/mobile_billing.jpg) |
-
-| Invoice PDF Preview | Service Reminders |
-| :---: | :---: |
-| ![Android Invoice PDF Preview](docs/screenshots/mobile_pdf_preview.jpg) | ![Android Service Reminders](docs/screenshots/mobile_reminders.jpg) |
-=======
->>>>>>> 98e2d789e9235cfdaea63fb9bc5dd561920b65c7
 
 ## Roadmap
 
